@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="canvas_cream">#FAF7F0</color>
+    <color name="surface_white">#FFFFFF</color>
+    <color name="primary_green">#2A6A4E</color>
+    <color name="income_mint">#A3E4C1</color>
+    <color name="ink_primary">#1C1B1B</color>
+</resources>
