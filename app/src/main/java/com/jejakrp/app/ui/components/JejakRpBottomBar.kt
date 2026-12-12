@@ -17,10 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.QueryStats
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -68,43 +68,46 @@ fun JejakRpBottomBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(60.dp)
-                        .padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceAround,
+                        .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     BottomNavItem(
                         label = "Beranda",
                         icon = Icons.Outlined.Home,
                         selected = currentTab == MainTab.HOME,
-                        onClick = { onTabSelected(MainTab.HOME) }
+                        onClick = { onTabSelected(MainTab.HOME) },
+                        modifier = Modifier.weight(1f)
                     )
-                    BottomNavItem(
-                        label = "Scan",
-                        icon = Icons.AutoMirrored.Outlined.ReceiptLong,
-                        selected = currentTab == MainTab.SCAN,
-                        onClick = { onTabSelected(MainTab.SCAN) }
-                    )
-
-                    // Ruang tengah untuk tombol '+' yang menonjol di atas
-                    Spacer(modifier = Modifier.width(56.dp))
-
                     BottomNavItem(
                         label = "Transaksi",
                         icon = Icons.Outlined.AccountBalanceWallet,
                         selected = currentTab == MainTab.TRANSACTIONS,
-                        onClick = { onTabSelected(MainTab.TRANSACTIONS) }
+                        onClick = { onTabSelected(MainTab.TRANSACTIONS) },
+                        modifier = Modifier.weight(1f)
                     )
+
+                    // Ruang tengah untuk tombol '+' yang menonjol di atas
+                    Spacer(modifier = Modifier.width(62.dp))
+
                     BottomNavItem(
                         label = "Laporan",
                         icon = Icons.Outlined.QueryStats,
                         selected = currentTab == MainTab.REPORT,
-                        onClick = { onTabSelected(MainTab.REPORT) }
+                        onClick = { onTabSelected(MainTab.REPORT) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    BottomNavItem(
+                        label = "Profil",
+                        icon = Icons.Outlined.Person,
+                        selected = currentTab == MainTab.PROFILE,
+                        onClick = { onTabSelected(MainTab.PROFILE) },
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
         }
 
-        // Tombol '+' Neo-Brutalist penuh di dalam batas tinggi bottomBar (tidak terpotong)
+        // Tombol '+' Neo-Brutalist penuh di tengah bottomBar
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -143,14 +146,15 @@ private fun BottomNavItem(
     label: String,
     icon: ImageVector,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val tint = if (selected) PrimaryPlum else InkVariant
     Column(
-        modifier = Modifier
+        modifier = modifier
             .clip(CircleShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {

@@ -1,60 +1,58 @@
 package com.jejakrp.app.data.auth
 
-import android.app.Activity
-import android.app.KeyguardManager
 import android.content.Context
-import android.content.Intent
+import android.content.pm.PackageManager
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 
 object DeviceLockHelper {
-    fun isDeviceLockAvailable(context: Context): Boolean {
-        val keyguardManager = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-        return keyguardManager?.isDeviceSecure == true
+    @Suppress("DEPRECATION")
+    fun isFingerprintAvailable(context: Context): Boolean {
+        return when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                val bm = context.getSystemService(BiometricManager::class.java)
+                bm?.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
+                    BiometricManager.BIOMETRIC_SUCCESS
+            }
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
+                val bm = context.getSystemService(BiometricManager::class.java)
+                bm?.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS
+            }
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> {
+                context.packageManager.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT)
+            }
+            else -> false
+        }
     }
 }
 
 @Composable
-fun rememberDeviceUnlockLauncher(
+fun rememberFingerprintUnlockLauncher(
     onSuccess: () -> Unit,
     onError: (String) -> Unit
 ): () -> Unit {
     val context = LocalContext.current
 
-    val confirmCredentialLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            onSuccess()
-        }
-    }
-
     return remember(context, onSuccess, onError) {
         {
-            if (!DeviceLockHelper.isDeviceLockAvailable(context)) {
-                onError("Kunci layar HP belum diaktifkan di pengaturan perangkat.")
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (!DeviceLockHelper.isFingerprintAvailable(context)) {
+                onError("Sidik jari belum tersedia atau belum didaftarkan. Gunakan PIN aplikasi.")
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 try {
                     val builder = BiometricPrompt.Builder(context)
                         .setTitle("Buka Kunci JejakRp")
-                        .setSubtitle("Gunakan sidik jari, wajah, atau PIN/pola HP")
+                        .setSubtitle("Tempelkan sidik jari untuk membuka aplikasi")
+                        .setNegativeButton("Pakai PIN", context.mainExecutor) { _, _ ->
+                            // Pengguna memilih memasukkan 6 digit PIN aplikasi
+                        }
 
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        builder.setAllowedAuthenticators(
-                            BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                                BiometricManager.Authenticators.BIOMETRIC_WEAK or
-                                BiometricManager.Authenticators.DEVICE_CREDENTIAL
-                        )
-                    } else {
-                        @Suppress("DEPRECATION")
-                        builder.setDeviceCredentialAllowed(true)
+                        builder.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                     }
 
                     val prompt = builder.build()
@@ -72,36 +70,18 @@ fun rememberDeviceUnlockLauncher(
                                     errorCode != BiometricPrompt.BIOMETRIC_ERROR_CANCELED
                                 ) {
                                     onError(errString?.toString().orEmpty().ifBlank {
-                                        "Verifikasi kunci HP gagal. Gunakan PIN aplikasi."
+                                        "Verifikasi sidik jari gagal. Gunakan PIN aplikasi."
                                     })
                                 }
                             }
                         }
                     )
                 } catch (_: Exception) {
-                    launchKeyguardFallback(context, confirmCredentialLauncher::launch, onError)
+                    onError("Sidik jari tidak dapat dibuka. Gunakan PIN aplikasi.")
                 }
             } else {
-                launchKeyguardFallback(context, confirmCredentialLauncher::launch, onError)
+                onError("Sidik jari memerlukan Android 9 ke atas. Gunakan PIN aplikasi.")
             }
         }
-    }
-}
-
-@Suppress("DEPRECATION")
-private fun launchKeyguardFallback(
-    context: Context,
-    launchIntent: (Intent) -> Unit,
-    onError: (String) -> Unit
-) {
-    val keyguardManager = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-    val intent = keyguardManager?.createConfirmDeviceCredentialIntent(
-        "Buka Kunci JejakRp",
-        "Masukkan PIN, pola, atau sandi HP kamu"
-    )
-    if (intent != null) {
-        launchIntent(intent)
-    } else {
-        onError("Kunci perangkat tidak tersedia. Gunakan PIN aplikasi.")
     }
 }

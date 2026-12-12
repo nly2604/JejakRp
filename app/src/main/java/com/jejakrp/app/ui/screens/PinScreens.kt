@@ -29,11 +29,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -51,7 +51,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jejakrp.app.R
 import com.jejakrp.app.data.auth.AuthLogic
-import com.jejakrp.app.data.auth.rememberDeviceUnlockLauncher
+import com.jejakrp.app.data.auth.PinCheckResult
+import com.jejakrp.app.data.auth.rememberFingerprintUnlockLauncher
+import kotlinx.coroutines.delay
 import com.jejakrp.app.ui.components.JejakRpCard
 import com.jejakrp.app.ui.components.JejakRpOutlinedButton
 import com.jejakrp.app.ui.components.JejakRpTopBar
@@ -73,24 +75,39 @@ import com.jejakrp.app.ui.theme.SurfaceWhite
 @Composable
 fun PinLockScreen(
     userName: String,
-    deviceUnlockAvailable: Boolean,
-    onVerifyPin: (String) -> Boolean,
+    fingerprintAvailable: Boolean,
+    initialLockoutSeconds: Long = 0L,
+    onVerifyPin: (String) -> PinCheckResult,
     onUnlockSuccess: () -> Unit,
     onForgotPinLogout: () -> Unit
 ) {
     var pin by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var lockoutSeconds by remember { mutableLongStateOf(initialLockoutSeconds.coerceAtLeast(0L)) }
     val latestUnlockSuccess by rememberUpdatedState(onUnlockSuccess)
 
-    val launchDeviceUnlock = rememberDeviceUnlockLauncher(
+    val launchFingerprintUnlock = rememberFingerprintUnlockLauncher(
         onSuccess = { latestUnlockSuccess() },
         onError = { msg -> errorMessage = msg }
     )
 
-    LaunchedEffect(deviceUnlockAvailable) {
-        if (deviceUnlockAvailable) {
-            launchDeviceUnlock()
+    LaunchedEffect(fingerprintAvailable) {
+        if (fingerprintAvailable) {
+            launchFingerprintUnlock()
         }
+    }
+
+    LaunchedEffect(lockoutSeconds) {
+        if (lockoutSeconds > 0L) {
+            delay(1_000L)
+            lockoutSeconds = (lockoutSeconds - 1L).coerceAtLeast(0L)
+        }
+    }
+
+    val displayError = if (lockoutSeconds > 0L) {
+        "Terlalu banyak percobaan PIN salah. Tunggu $lockoutSeconds detik."
+    } else {
+        errorMessage
     }
 
     Column(
@@ -139,7 +156,11 @@ fun PinLockScreen(
                             color = InkBlack
                         )
                         Text(
-                            text = "Halo, $userName! Masukkan 6 digit PIN aplikasi atau gunakan kunci HP.",
+                            text = if (fingerprintAvailable) {
+                                "Halo, $userName! Masukkan 6 digit PIN aplikasi atau gunakan sidik jari."
+                            } else {
+                                "Halo, $userName! Masukkan 6 digit PIN aplikasi."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = InkVariant
                         )
@@ -151,7 +172,7 @@ fun PinLockScreen(
 
             PinDotsRow(filledCount = pin.length)
 
-            if (errorMessage != null) {
+            if (displayError != null) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
@@ -159,7 +180,7 @@ fun PinLockScreen(
                     border = BorderStroke(1.5.dp, InkBlack)
                 ) {
                     Text(
-                        text = errorMessage.orEmpty(),
+                        text = displayError,
                         style = MaterialTheme.typography.bodySmall,
                         color = ErrorRed,
                         textAlign = TextAlign.Center,
@@ -170,18 +191,27 @@ fun PinLockScreen(
         }
 
         PinNumericKeypad(
-            showDeviceUnlockButton = deviceUnlockAvailable,
+            showFingerprintButton = fingerprintAvailable,
+            digitsEnabled = lockoutSeconds <= 0L,
             onDigitClick = { digit ->
-                if (pin.length < 6) {
+                if (lockoutSeconds <= 0L && pin.length < 6) {
                     errorMessage = null
                     val nextPin = pin + digit
                     if (nextPin.length == 6) {
-                        if (onVerifyPin(nextPin)) {
-                            pin = nextPin
-                            onUnlockSuccess()
-                        } else {
-                            pin = ""
-                            errorMessage = "PIN salah. Silakan coba lagi."
+                        when (val result = onVerifyPin(nextPin)) {
+                            PinCheckResult.Success -> {
+                                pin = nextPin
+                                onUnlockSuccess()
+                            }
+                            is PinCheckResult.Wrong -> {
+                                pin = ""
+                                errorMessage = "PIN salah. Sisa ${result.remainingAttempts} percobaan sebelum jeda 1 menit."
+                            }
+                            is PinCheckResult.Locked -> {
+                                pin = ""
+                                lockoutSeconds = result.remainingSeconds.coerceAtLeast(1L)
+                                errorMessage = null
+                            }
                         }
                     } else {
                         pin = nextPin
@@ -189,42 +219,31 @@ fun PinLockScreen(
                 }
             },
             onBackspaceClick = {
-                if (pin.isNotEmpty()) {
+                if (lockoutSeconds <= 0L && pin.isNotEmpty()) {
                     pin = pin.dropLast(1)
                     errorMessage = null
                 }
             },
-            onDeviceUnlockClick = {
+            onFingerprintClick = {
                 errorMessage = null
-                launchDeviceUnlock()
+                launchFingerprintUnlock()
             }
         )
 
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (deviceUnlockAvailable) {
-                JejakRpOutlinedButton(
-                    text = "🔑 Buka Pakai Kunci HP / Sidik Jari",
-                    onClick = {
-                        errorMessage = null
-                        launchDeviceUnlock()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    shadowOffset = 3.dp
-                )
-            }
-            Text(
-                text = "Lupa PIN? Keluar & masuk ulang pakai Email",
-                style = MaterialTheme.typography.labelMedium.copy(textDecoration = TextDecoration.Underline),
-                color = PrimaryPlum,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { onForgotPinLogout() }
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
-            )
-        }
+        Text(
+            text = if (fingerprintAvailable) {
+                "Lupa PIN? Gunakan sidik jari di atas, atau keluar & masuk ulang pakai Email"
+            } else {
+                "Lupa PIN? Keluar & masuk ulang pakai Email"
+            },
+            style = MaterialTheme.typography.labelMedium.copy(textDecoration = TextDecoration.Underline),
+            color = PrimaryPlum,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { onForgotPinLogout() }
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+        )
     }
 }
 
@@ -232,18 +251,31 @@ fun PinLockScreen(
 fun PinSetupScreen(
     isUpdateMode: Boolean,
     allowSkip: Boolean,
-    deviceLockSupported: Boolean,
-    initialDeviceUnlockEnabled: Boolean,
+    initialLockoutSeconds: Long = 0L,
+    onVerifyOldPin: (String) -> PinCheckResult = { PinCheckResult.Success },
     onBackClick: () -> Unit,
     onSkipClick: () -> Unit,
-    onSavePin: (pin: String, enableDeviceLock: Boolean) -> Unit
+    onSavePin: (pin: String) -> Unit
 ) {
+    var oldPinVerified by remember(isUpdateMode) { mutableStateOf(!isUpdateMode) }
     var firstPin by remember { mutableStateOf<String?>(null) }
     var currentInput by remember { mutableStateOf("") }
-    var enableDeviceLock by remember { mutableStateOf(initialDeviceUnlockEnabled) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var lockoutSeconds by remember(isUpdateMode) { mutableLongStateOf(initialLockoutSeconds.coerceAtLeast(0L)) }
 
-    val isConfirmStep = firstPin != null
+    LaunchedEffect(lockoutSeconds) {
+        if (lockoutSeconds > 0L) {
+            delay(1_000L)
+            lockoutSeconds = (lockoutSeconds - 1L).coerceAtLeast(0L)
+        }
+    }
+
+    val isConfirmStep = oldPinVerified && firstPin != null
+    val displayError = if (!oldPinVerified && lockoutSeconds > 0L) {
+        "Terlalu banyak percobaan PIN salah. Tunggu $lockoutSeconds detik."
+    } else {
+        errorMessage
+    }
 
     Scaffold(
         containerColor = SurfaceCream,
@@ -275,22 +307,30 @@ fun PinSetupScreen(
             ) {
                 JejakRpCard(
                     modifier = Modifier.fillMaxWidth(),
-                    containerColor = if (isConfirmStep) PastelButter else SecondarySky.copy(alpha = 0.55f),
+                    containerColor = when {
+                        !oldPinVerified -> PrimaryPinkLight
+                        isConfirmStep -> PastelButter
+                        else -> SecondarySky.copy(alpha = 0.55f)
+                    },
                     shadowOffset = 4.dp,
                     cornerRadius = 18.dp,
                     contentPadding = PaddingValues(14.dp)
                 ) {
                     Text(
-                        text = if (isConfirmStep) "2. Ulangi 6 Digit PIN ✨" else "1. Buat 6 Digit PIN Aplikasi 🔐",
+                        text = when {
+                            !oldPinVerified -> "Verifikasi PIN Lama 🔐"
+                            isConfirmStep -> if (isUpdateMode) "2. Ulangi 6 Digit PIN Baru ✨" else "2. Ulangi 6 Digit PIN ✨"
+                            else -> if (isUpdateMode) "1. Buat 6 Digit PIN Baru 🔐" else "1. Buat 6 Digit PIN Aplikasi 🔐"
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         color = InkBlack
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = if (isConfirmStep) {
-                            "Ketik ulang PIN yang barusan kamu buat untuk memastikan cocok."
-                        } else {
-                            "PIN ini khusus mengunci JejakRp agar catatan keuanganmu tetap privat."
+                        text = when {
+                            !oldPinVerified -> "Masukkan 6 digit PIN aplikasi saat ini terlebih dahulu untuk memastikan Anda pemilik akun."
+                            isConfirmStep -> "Ketik ulang PIN yang barusan kamu buat untuk memastikan cocok."
+                            else -> "PIN ini khusus mengunci JejakRp agar catatan keuanganmu tetap privat."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = InkVariant
@@ -299,7 +339,7 @@ fun PinSetupScreen(
 
                 PinDotsRow(filledCount = currentInput.length)
 
-                if (errorMessage != null) {
+                if (displayError != null) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -307,7 +347,7 @@ fun PinSetupScreen(
                         border = BorderStroke(1.5.dp, InkBlack)
                     ) {
                         Text(
-                            text = errorMessage.orEmpty(),
+                            text = displayError,
                             style = MaterialTheme.typography.bodySmall,
                             color = ErrorRed,
                             textAlign = TextAlign.Center,
@@ -315,60 +355,52 @@ fun PinSetupScreen(
                         )
                     }
                 }
-
-                if (deviceLockSupported) {
-                    JejakRpCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        containerColor = PastelMint.copy(alpha = 0.78f),
-                        shadowOffset = 3.dp,
-                        cornerRadius = 14.dp,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "🔓 Izinkan Kunci HP / Sidik Jari",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = InkBlack
-                                )
-                                Text(
-                                    text = "Buka cepat pakai sidik jari, wajah, atau PIN HP.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = InkVariant
-                                )
-                            }
-                            Switch(
-                                checked = enableDeviceLock,
-                                onCheckedChange = { enableDeviceLock = it }
-                            )
-                        }
-                    }
-                }
             }
 
             PinNumericKeypad(
-                showDeviceUnlockButton = false,
+                showFingerprintButton = false,
+                digitsEnabled = oldPinVerified || lockoutSeconds <= 0L,
                 onDigitClick = { digit ->
-                    if (currentInput.length < 6) {
+                    if ((oldPinVerified || lockoutSeconds <= 0L) && currentInput.length < 6) {
                         errorMessage = null
                         val next = currentInput + digit
                         if (next.length == 6) {
-                            val savedFirst = firstPin
-                            if (savedFirst == null) {
-                                firstPin = next
-                                currentInput = ""
+                            if (!oldPinVerified) {
+                                when (val result = onVerifyOldPin(next)) {
+                                    PinCheckResult.Success -> {
+                                        oldPinVerified = true
+                                        currentInput = ""
+                                        errorMessage = null
+                                    }
+                                    is PinCheckResult.Wrong -> {
+                                        currentInput = ""
+                                        errorMessage = "PIN lama salah. Sisa ${result.remainingAttempts} percobaan sebelum jeda 1 menit."
+                                    }
+                                    is PinCheckResult.Locked -> {
+                                        currentInput = ""
+                                        lockoutSeconds = result.remainingSeconds.coerceAtLeast(1L)
+                                        errorMessage = null
+                                    }
+                                }
                             } else {
-                                val err = AuthLogic.validatePinSetup(savedFirst, next)
-                                if (err == null) {
-                                    onSavePin(next, enableDeviceLock && deviceLockSupported)
+                                val savedFirst = firstPin
+                                if (savedFirst == null) {
+                                    if (AuthLogic.isWeakPin(next)) {
+                                        currentInput = ""
+                                        errorMessage = "PIN terlalu lemah. Hindari angka sama semua atau berurutan (mis. 123456)."
+                                    } else {
+                                        firstPin = next
+                                        currentInput = ""
+                                    }
                                 } else {
-                                    firstPin = null
-                                    currentInput = ""
-                                    errorMessage = "PIN tidak cocok. Silakan buat ulang 6 digit PIN."
+                                    val err = AuthLogic.validatePinSetup(savedFirst, next)
+                                    if (err == null) {
+                                        onSavePin(next)
+                                    } else {
+                                        firstPin = null
+                                        currentInput = ""
+                                        errorMessage = err
+                                    }
                                 }
                             }
                         } else {
@@ -377,12 +409,12 @@ fun PinSetupScreen(
                     }
                 },
                 onBackspaceClick = {
-                    if (currentInput.isNotEmpty()) {
+                    if ((oldPinVerified || lockoutSeconds <= 0L) && currentInput.isNotEmpty()) {
                         currentInput = currentInput.dropLast(1)
                         errorMessage = null
                     }
                 },
-                onDeviceUnlockClick = {}
+                onFingerprintClick = {}
             )
 
             if (allowSkip) {
@@ -439,10 +471,11 @@ private fun PinDotsRow(filledCount: Int) {
 
 @Composable
 private fun PinNumericKeypad(
-    showDeviceUnlockButton: Boolean,
+    showFingerprintButton: Boolean,
+    digitsEnabled: Boolean = true,
     onDigitClick: (String) -> Unit,
     onBackspaceClick: () -> Unit,
-    onDeviceUnlockClick: () -> Unit
+    onFingerprintClick: () -> Unit
 ) {
     val rows = remember {
         listOf(
@@ -465,6 +498,7 @@ private fun PinNumericKeypad(
                     PinKeyButton(
                         label = digit,
                         containerColor = SurfaceWhite,
+                        enabled = digitsEnabled,
                         modifier = Modifier.weight(1f),
                         onClick = { onDigitClick(digit) }
                     )
@@ -472,20 +506,20 @@ private fun PinNumericKeypad(
             }
         }
 
-        // Baris terakhir: Kunci HP (opsional), 0, Hapus
+        // Baris terakhir: Sidik Jari (opsional), 0, Hapus
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (showDeviceUnlockButton) {
+            if (showFingerprintButton) {
                 PinIconKeyButton(
                     containerColor = PastelMint,
                     modifier = Modifier.weight(1f),
-                    onClick = onDeviceUnlockClick
+                    onClick = onFingerprintClick
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Fingerprint,
-                        contentDescription = "Buka Pakai Kunci HP",
+                        contentDescription = "Buka Pakai Sidik Jari",
                         tint = InkBlack,
                         modifier = Modifier.size(26.dp)
                     )
@@ -497,19 +531,21 @@ private fun PinNumericKeypad(
             PinKeyButton(
                 label = "0",
                 containerColor = SurfaceWhite,
+                enabled = digitsEnabled,
                 modifier = Modifier.weight(1f),
                 onClick = { onDigitClick("0") }
             )
 
             PinIconKeyButton(
                 containerColor = PastelButter,
+                enabled = digitsEnabled,
                 modifier = Modifier.weight(1f),
                 onClick = onBackspaceClick
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.Backspace,
                     contentDescription = "Hapus",
-                    tint = InkBlack,
+                    tint = if (digitsEnabled) InkBlack else InkBlack.copy(alpha = 0.4f),
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -521,6 +557,7 @@ private fun PinNumericKeypad(
 private fun PinKeyButton(
     label: String,
     containerColor: Color,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -534,23 +571,23 @@ private fun PinKeyButton(
             modifier = Modifier
                 .matchParentSize()
                 .offset(x = 3.dp, y = 3.dp)
-                .background(InkBlack, shape)
+                .background(if (enabled) InkBlack else InkBlack.copy(alpha = 0.35f), shape)
         )
         Surface(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(shape)
-                .clickable(onClick = onClick),
+                .clickable(enabled = enabled, onClick = onClick),
             shape = shape,
-            color = containerColor,
-            border = BorderStroke(2.dp, InkBlack)
+            color = if (enabled) containerColor else containerColor.copy(alpha = 0.6f),
+            border = BorderStroke(2.dp, if (enabled) InkBlack else InkBlack.copy(alpha = 0.45f))
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
                     text = label,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
-                    color = InkBlack
+                    color = if (enabled) InkBlack else InkBlack.copy(alpha = 0.4f)
                 )
             }
         }
@@ -560,6 +597,7 @@ private fun PinKeyButton(
 @Composable
 private fun PinIconKeyButton(
     containerColor: Color,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
     content: @Composable () -> Unit
@@ -574,16 +612,16 @@ private fun PinIconKeyButton(
             modifier = Modifier
                 .matchParentSize()
                 .offset(x = 3.dp, y = 3.dp)
-                .background(InkBlack, shape)
+                .background(if (enabled) InkBlack else InkBlack.copy(alpha = 0.35f), shape)
         )
         Surface(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(shape)
-                .clickable(onClick = onClick),
+                .clickable(enabled = enabled, onClick = onClick),
             shape = shape,
-            color = containerColor,
-            border = BorderStroke(2.dp, InkBlack)
+            color = if (enabled) containerColor else containerColor.copy(alpha = 0.6f),
+            border = BorderStroke(2.dp, if (enabled) InkBlack else InkBlack.copy(alpha = 0.45f))
         ) {
             Box(contentAlignment = Alignment.Center) {
                 content()

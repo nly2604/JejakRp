@@ -52,16 +52,16 @@ import com.jejakrp.app.ui.components.JejakRpCard
 import com.jejakrp.app.ui.components.JejakRpTextField
 import com.jejakrp.app.ui.components.JejakRpTopBar
 import com.jejakrp.app.ui.theme.ErrorCoral
+import com.jejakrp.app.ui.theme.ErrorRed
 import com.jejakrp.app.ui.theme.InkBlack
 import com.jejakrp.app.ui.theme.InkVariant
 import com.jejakrp.app.ui.theme.OnErrorCoral
-import com.jejakrp.app.ui.theme.PrimaryPink
 import com.jejakrp.app.ui.theme.PrimaryPinkLight
 import com.jejakrp.app.ui.theme.PrimaryPlum
 import com.jejakrp.app.ui.theme.SecondarySkyLight
 import com.jejakrp.app.ui.theme.SurfaceCream
-import com.jejakrp.app.ui.theme.SurfaceLow
 import com.jejakrp.app.ui.theme.SurfaceWhite
+import com.jejakrp.app.ui.util.ThousandSeparatorTransformation
 import com.jejakrp.app.ui.util.formatRupiah
 
 @Composable
@@ -77,6 +77,7 @@ fun WalletsScreen(
         mutableStateOf(wallets.find { it.id == initialSelectedWalletId })
     }
     var showEditorDialog by remember { mutableStateOf(initialSelectedWalletId != null) }
+    var deletingWallet by remember { mutableStateOf<AccountWallet?>(null) }
 
     val totalBalance = wallets.sumOf { it.balance }
 
@@ -229,8 +230,7 @@ fun WalletsScreen(
                                     .size(32.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable {
-                                        onDeleteWallet(wallet.id)
-                                        onShowMessage("${wallet.name} dihapus.")
+                                        deletingWallet = wallet
                                     },
                                 shape = RoundedCornerShape(8.dp),
                                 color = ErrorCoral,
@@ -293,14 +293,14 @@ fun WalletsScreen(
             containerColor = SurfaceWhite,
             title = {
                 Text(
-                    text = if (current == null) "Tambah Aset Baru" else "Edit Aset",
+                    text = if (current == null) "Tambah Kantong Baru" else "Edit Kantong",
                     style = MaterialTheme.typography.titleMedium,
                     color = InkBlack
                 )
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // Live Preview Kartu Aset miring (sesuai desain.md)
+                    // Live Preview Kartu Kantong miring
                     JejakRpCard(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -314,11 +314,11 @@ fun WalletsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(badgeInput.ifBlank { "💳" }, style = MaterialTheme.typography.titleSmall)
-                            Text(typeInput.ifBlank { "Dompet" }, style = MaterialTheme.typography.labelSmall)
+                            Text(typeInput.ifBlank { "Kantong" }, style = MaterialTheme.typography.labelSmall)
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = nameInput.ifBlank { "Nama Dompet" },
+                            text = nameInput.ifBlank { "Nama Kantong" },
                             style = MaterialTheme.typography.bodySmall,
                             color = selectedTheme.third
                         )
@@ -334,26 +334,45 @@ fun WalletsScreen(
                         onValueChange = { nameInput = it },
                         placeholder = "Nama Kantong (mis. Uang Harian)"
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        JejakRpTextField(
-                            value = badgeInput,
-                            onValueChange = { badgeInput = it.take(4) },
-                            placeholder = "Ikon / Kode",
-                            modifier = Modifier.weight(0.9f)
-                        )
-                        JejakRpTextField(
-                            value = typeInput,
-                            onValueChange = { typeInput = it },
-                            placeholder = "Tipe (Utama/Tunai)",
-                            modifier = Modifier.weight(1.3f)
-                        )
-                    }
+                    JejakRpTextField(
+                        value = typeInput,
+                        onValueChange = { typeInput = it },
+                        placeholder = "Jenis (mis. Harian, Tabungan, Tunai)"
+                    )
                     JejakRpTextField(
                         value = balanceInput,
-                        onValueChange = { txt -> balanceInput = txt.filter { it.isDigit() } },
+                        onValueChange = { txt -> balanceInput = txt.filter { it.isDigit() }.take(11) },
                         placeholder = "Saldo Awal (Rp)",
+                        visualTransformation = ThousandSeparatorTransformation,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
+
+                    Text("Pilih Ikon Kantong:", style = MaterialTheme.typography.labelSmall, color = InkVariant)
+                    val iconPresets = listOf("💳", "💵", "🏦", "📱", "🐷", "🛍️", "🏠", "✨")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        iconPresets.forEach { emoji ->
+                            val selectedIcon = badgeInput == emoji
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { badgeInput = emoji },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (selectedIcon) PrimaryPinkLight else SurfaceCream,
+                                border = BorderStroke(if (selectedIcon) 2.dp else 1.dp, InkBlack)
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 5.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(emoji, fontSize = 15.sp)
+                                }
+                            }
+                        }
+                    }
 
                     Text("Pilih Tema Warna:", style = MaterialTheme.typography.labelSmall, color = InkVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -375,14 +394,14 @@ fun WalletsScreen(
                 TextButton(onClick = {
                     val bal = balanceInput.toLongOrNull() ?: 0L
                     if (nameInput.isBlank()) {
-                        onShowMessage("Nama dompet tidak boleh kosong.")
+                        onShowMessage("Nama kantong tidak boleh kosong.")
                     } else {
                         onSaveWallet(
                             AccountWallet(
                                 id = current?.id ?: "wallet-${System.currentTimeMillis()}",
                                 badgeText = badgeInput.ifBlank { "💳" },
                                 name = nameInput.trim(),
-                                typeLabel = typeInput.ifBlank { "Dompet" },
+                                typeLabel = typeInput.ifBlank { "Kantong" },
                                 balance = bal,
                                 containerColor = selectedTheme.second,
                                 subtitleColor = selectedTheme.third,
@@ -390,7 +409,7 @@ fun WalletsScreen(
                             )
                         )
                         showEditorDialog = false
-                        onShowMessage("Data dompet berhasil disimpan.")
+                        onShowMessage("Data kantong berhasil disimpan.")
                     }
                 }) {
                     Text("Simpan", color = PrimaryPlum)
@@ -398,6 +417,37 @@ fun WalletsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showEditorDialog = false }) {
+                    Text("Batal", color = InkVariant)
+                }
+            }
+        )
+    }
+
+    deletingWallet?.let { wallet ->
+        AlertDialog(
+            onDismissRequest = { deletingWallet = null },
+            containerColor = SurfaceWhite,
+            title = {
+                Text("Hapus Kantong?", style = MaterialTheme.typography.titleMedium, color = InkBlack)
+            },
+            text = {
+                Text(
+                    text = "Kantong \"${wallet.name}\" (saldo ${formatRupiah(wallet.balance)}) akan dihapus dari daftar. Riwayat transaksi lama tidak ikut terhapus.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkVariant
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteWallet(wallet.id)
+                    onShowMessage("${wallet.name} dihapus.")
+                    deletingWallet = null
+                }) {
+                    Text("Hapus", color = ErrorRed)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingWallet = null }) {
                     Text("Batal", color = InkVariant)
                 }
             }

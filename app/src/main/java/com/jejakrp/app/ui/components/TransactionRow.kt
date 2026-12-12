@@ -2,7 +2,6 @@ package com.jejakrp.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,17 +19,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,17 +43,14 @@ import com.jejakrp.app.ui.theme.ErrorCoral
 import com.jejakrp.app.ui.theme.ErrorRed
 import com.jejakrp.app.ui.theme.InkBlack
 import com.jejakrp.app.ui.theme.InkVariant
-import com.jejakrp.app.ui.theme.OnErrorCoral
-import com.jejakrp.app.ui.theme.OnPrimaryPinkDark
-import com.jejakrp.app.ui.theme.OnSecondarySky
 import com.jejakrp.app.ui.theme.OutlineMuted
-import com.jejakrp.app.ui.theme.OutlineVariant
 import com.jejakrp.app.ui.theme.PrimaryPink
 import com.jejakrp.app.ui.theme.PrimaryPinkLight
 import com.jejakrp.app.ui.theme.SecondarySky
 import com.jejakrp.app.ui.theme.SecondarySkyLight
 import com.jejakrp.app.ui.theme.SecondaryTeal
 import com.jejakrp.app.ui.theme.SurfaceLow
+import com.jejakrp.app.ui.theme.SurfaceWhite
 import com.jejakrp.app.ui.util.formatSignedRupiah
 
 @Composable
@@ -60,7 +60,6 @@ fun TransactionRow(
     compactMode: Boolean = true,
     onEditClick: (() -> Unit)? = null,
     onDeleteClick: (() -> Unit)? = null,
-    onReceiptClick: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
     val isIncome = transaction.type == TransactionType.INCOME
@@ -72,12 +71,14 @@ fun TransactionRow(
         else -> if (compactMode) ErrorCoral else PrimaryPinkLight
     }
 
+    var menuExpanded by remember { mutableStateOf(false) }
+
     JejakRpCard(
         modifier = modifier.fillMaxWidth(),
         cornerRadius = if (compactMode) 14.dp else 18.dp,
         shadowOffset = 3.dp,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 11.dp),
-        onClick = onClick
+        onClick = onClick ?: onEditClick
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -163,140 +164,61 @@ fun TransactionRow(
                     color = OutlineMuted
                 )
             }
-        }
 
-        if (!compactMode) {
-            Spacer(modifier = Modifier.height(8.dp))
-            HorizontalDivider(thickness = 1.dp, color = OutlineVariant.copy(alpha = 0.6f))
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    if (transaction.hasReceipt) {
-                        StatusMiniPill(
-                            text = "🧾 Struk Scan Terlampir",
-                            bgColor = PrimaryPinkLight,
-                            textColor = OnPrimaryPinkDark,
-                            showEye = true,
-                            onClick = onReceiptClick
-                        )
-                    }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (onEditClick != null) {
-                        SmallActionSquare(
-                            icon = Icons.Outlined.Edit,
-                            bgColor = SurfaceLow,
+            if (!compactMode && (onEditClick != null || onDeleteClick != null)) {
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.MoreVert,
+                            contentDescription = "Menu Transaksi",
                             tint = InkBlack,
-                            contentDescription = "Edit Transaksi",
-                            onClick = onEditClick
+                            modifier = Modifier.size(18.dp)
                         )
                     }
-                    if (onDeleteClick != null) {
-                        SmallActionSquare(
-                            icon = Icons.Outlined.Delete,
-                            bgColor = ErrorCoral,
-                            tint = OnErrorCoral,
-                            contentDescription = "Hapus Transaksi",
-                            onClick = onDeleteClick
-                        )
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        containerColor = SurfaceWhite
+                    ) {
+                        if (onEditClick != null) {
+                            DropdownMenuItem(
+                                text = { Text("Ubah", color = InkBlack) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Edit,
+                                        contentDescription = null,
+                                        tint = InkBlack,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onEditClick()
+                                }
+                            )
+                        }
+                        if (onDeleteClick != null) {
+                            DropdownMenuItem(
+                                text = { Text("Hapus", color = ErrorRed) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Delete,
+                                        contentDescription = null,
+                                        tint = ErrorRed,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDeleteClick()
+                                }
+                            )
+                        }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatusMiniPill(
-    text: String,
-    bgColor: Color,
-    textColor: Color,
-    showEye: Boolean = false,
-    onClick: (() -> Unit)? = null
-) {
-    val shape = RoundedCornerShape(50)
-    Box(modifier = Modifier.padding(end = 1.dp, bottom = 1.dp)) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .offset(x = 1.dp, y = 1.dp)
-                .background(InkBlack, shape)
-        )
-        Surface(
-            modifier = Modifier
-                .clip(shape)
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-            shape = shape,
-            color = bgColor,
-            border = BorderStroke(1.5.dp, InkBlack)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = textColor,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (showEye) {
-                    Icon(
-                        imageVector = Icons.Outlined.Visibility,
-                        contentDescription = null,
-                        tint = textColor,
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SmallActionSquare(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    bgColor: Color,
-    tint: Color,
-    contentDescription: String,
-    onClick: () -> Unit
-) {
-    val shape = RoundedCornerShape(8.dp)
-    Box(modifier = Modifier.padding(end = 1.5.dp, bottom = 1.5.dp)) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .offset(x = 1.5.dp, y = 1.5.dp)
-                .background(InkBlack, shape)
-        )
-        Surface(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(shape)
-                .clickable(onClick = onClick),
-            shape = shape,
-            color = bgColor,
-            border = BorderStroke(1.5.dp, InkBlack)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = contentDescription,
-                    tint = tint,
-                    modifier = Modifier.size(15.dp)
-                )
             }
         }
     }

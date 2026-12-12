@@ -25,6 +25,13 @@ data class CategoryItem(
     val accentColor: Color
 )
 
+data class CustomCategory(
+    val id: String,
+    val name: String,
+    val emoji: String,
+    val type: TransactionType
+)
+
 data class Transaction(
     val id: String,
     val title: String,
@@ -38,34 +45,7 @@ data class Transaction(
     val timeLabel: String,
     val note: String = "",
     val isVerified: Boolean = false,
-    val hasReceipt: Boolean = false,
-    val receiptImagePath: String? = null,
     val createdAtMillis: Long = System.currentTimeMillis()
-)
-
-data class ScannedReceiptItem(
-    val id: String,
-    val name: String,
-    val amount: Long,
-    val categoryId: String,
-    val categoryName: String,
-    val emoji: String
-)
-
-data class SampleReceiptTemplate(
-    val id: String,
-    val merchantName: String,
-    val dateLabel: String,
-    val items: List<ScannedReceiptItem>
-)
-
-data class ReceiptScanResult(
-    val merchantName: String,
-    val detectedTotal: Long,
-    val items: List<ScannedReceiptItem>,
-    val rawText: String,
-    val imageUriString: String? = null,
-    val isFromRealOcr: Boolean = true
 )
 
 data class SavingsTarget(
@@ -99,9 +79,4 @@ data class TopCategorySpend(
     val amount: Long,
     val percentage: Int,
     val barColor: Color
-)
-
-data class InsightPoint(
-    val emoji: String,
-    val text: String
 )

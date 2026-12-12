@@ -18,7 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import com.jejakrp.app.R
 import com.jejakrp.app.ui.theme.ErrorRed
 import com.jejakrp.app.ui.theme.InkBlack
-import com.jejakrp.app.ui.theme.PrimaryPlum
 import com.jejakrp.app.ui.theme.SurfaceCream
 import com.jejakrp.app.ui.theme.SurfaceWhite
 
@@ -43,7 +42,8 @@ fun JejakRpTopBar(
     title: String,
     showBackButton: Boolean = false,
     onBackClick: () -> Unit = {},
-    onProfileClick: (() -> Unit)? = null
+    hasUnreadNotifications: Boolean = false,
+    onNotificationsClick: (() -> Unit)? = null
 ) {
     Surface(
         color = SurfaceCream,
@@ -117,38 +117,41 @@ fun JejakRpTopBar(
                 )
             }
 
-            if (onProfileClick != null) {
+            if (onNotificationsClick != null) {
                 Box(modifier = Modifier.padding(end = 2.dp, bottom = 2.dp)) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(36.dp)
                             .offset(x = 2.dp, y = 2.dp)
                             .background(InkBlack, CircleShape)
                     )
                     Surface(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
-                            .clickable(onClick = onProfileClick),
+                            .clickable(onClick = onNotificationsClick),
                         shape = CircleShape,
-                        color = PrimaryPlum,
+                        color = SurfaceWhite,
                         border = BorderStroke(1.5.dp, InkBlack)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Outlined.Person,
-                                contentDescription = "Profil",
-                                tint = Color.White,
+                                imageVector = Icons.Outlined.Notifications,
+                                contentDescription = "Notifikasi",
+                                tint = InkBlack,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
                     }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .size(9.dp)
-                            .background(ErrorRed, CircleShape)
-                    )
+                    if (hasUnreadNotifications) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 5.dp, end = 5.dp)
+                                .size(8.dp)
+                                .background(ErrorRed, CircleShape)
+                        )
+                    }
                 }
             }
         }

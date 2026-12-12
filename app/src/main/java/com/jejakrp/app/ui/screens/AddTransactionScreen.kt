@@ -26,8 +26,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarToday
-import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.PostAdd
@@ -45,8 +45,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,19 +56,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jejakrp.app.data.dummy.DummyFinanceData
 import com.jejakrp.app.data.model.AccountWallet
 import com.jejakrp.app.data.model.CategoryItem
-import com.jejakrp.app.data.model.ReceiptScanResult
+import com.jejakrp.app.data.model.CustomCategory
 import com.jejakrp.app.data.model.Transaction
 import com.jejakrp.app.data.model.TransactionType
 import com.jejakrp.app.ui.components.JejakRpButton
@@ -94,85 +90,77 @@ import com.jejakrp.app.ui.theme.PrimaryPinkLight
 import com.jejakrp.app.ui.theme.PrimaryPlum
 import com.jejakrp.app.ui.theme.SecondarySky
 import com.jejakrp.app.ui.theme.SecondarySkyLight
-import com.jejakrp.app.ui.theme.SecondaryTeal
 import com.jejakrp.app.ui.theme.SurfaceCream
 import com.jejakrp.app.ui.theme.SurfaceWhite
+import com.jejakrp.app.ui.util.DateTimeUtils
+import com.jejakrp.app.ui.util.ThousandSeparatorTransformation
 import com.jejakrp.app.ui.util.formatRupiah
-import java.text.NumberFormat
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddTransactionScreen(
     wallets: List<AccountWallet>,
-    initialScanMode: Boolean = false,
+    customCategories: List<CustomCategory> = emptyList(),
     initialType: TransactionType = TransactionType.EXPENSE,
     editingTransaction: Transaction? = null,
-    scannedResult: ReceiptScanResult? = null,
     onBackClick: () -> Unit,
-    onProfileClick: () -> Unit,
-    onOpenCameraScan: () -> Unit,
+    onAddCustomCategory: (CustomCategory) -> Unit = {},
     onSaveTransaction: (transaction: Transaction, destinationWalletName: String?, navigateBack: Boolean) -> Unit,
     onShowMessage: (String) -> Unit
 ) {
     val isEditMode = editingTransaction != null
-    var showReceiptSection by remember {
-        mutableStateOf(initialScanMode || scannedResult != null || editingTransaction?.hasReceipt == true)
-    }
     var selectedType by remember { mutableStateOf(editingTransaction?.type ?: initialType) }
     var amountValue by remember {
-        mutableLongStateOf(editingTransaction?.amount ?: scannedResult?.detectedTotal ?: 0L)
+        mutableLongStateOf(editingTransaction?.amount ?: 0L)
     }
     var selectedWallet by remember {
         mutableStateOf(
             wallets.find { it.name == editingTransaction?.walletName } ?: wallets.firstOrNull()
         )
     }
-    var selectedCategory by remember {
-        val all = DummyFinanceData.expenseCategories + DummyFinanceData.incomeCategories
-        val targetCatId = editingTransaction?.categoryId ?: scannedResult?.items?.firstOrNull()?.categoryId
-        mutableStateOf(all.find { it.id == targetCatId } ?: DummyFinanceData.expenseCategories.first())
-    }
-    var dateLabel by remember { mutableStateOf(editingTransaction?.dateGroup ?: "Hari Ini") }
     var selectedDateMillis by remember {
         mutableLongStateOf(editingTransaction?.createdAtMillis ?: System.currentTimeMillis())
     }
+    var dateLabel by remember {
+        mutableStateOf(DateTimeUtils.formatRelativeDateLabel(editingTransaction?.createdAtMillis ?: System.currentTimeMillis()))
+    }
     var noteText by remember {
         mutableStateOf(
-            editingTransaction?.note?.ifBlank { editingTransaction.title }
-                ?: scannedResult?.let { res ->
-                    res.items.firstOrNull()?.name ?: res.merchantName
-                }
-                ?: ""
+            editingTransaction?.note?.ifBlank { editingTransaction.title } ?: ""
         )
     }
-
-    LaunchedEffect(scannedResult) {
-        if (scannedResult != null && editingTransaction == null) {
-            showReceiptSection = true
-            selectedType = TransactionType.EXPENSE
-            if (scannedResult.detectedTotal > 0L) {
-                amountValue = scannedResult.detectedTotal
-            }
-            noteText = scannedResult.items.firstOrNull()?.name ?: scannedResult.merchantName
-            val catId = scannedResult.items.firstOrNull()?.categoryId
-            DummyFinanceData.expenseCategories.find { it.id == catId }?.let {
-                selectedCategory = it
-            }
-        }
-    }
+    var sessionBatchCount by remember { mutableIntStateOf(0) }
 
     var showWalletDialog by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var showAddCategoryDialog by remember { mutableStateOf(false) }
 
-    val activeCategories = remember(selectedType) {
-        if (selectedType == TransactionType.INCOME) {
+    val activeCategories = remember(selectedType, customCategories) {
+        val base = if (selectedType == TransactionType.INCOME) {
             DummyFinanceData.incomeCategories
         } else {
             DummyFinanceData.expenseCategories
         }
+        val extra = customCategories
+            .filter { it.type == selectedType }
+            .map { c ->
+                CategoryItem(
+                    id = c.id,
+                    name = c.name,
+                    emoji = c.emoji,
+                    accentColor = if (selectedType == TransactionType.INCOME) SecondarySkyLight else PrimaryPinkLight
+                )
+            }
+        base + extra
+    }
+
+    var selectedCategory by remember {
+        val allBase = DummyFinanceData.expenseCategories + DummyFinanceData.incomeCategories
+        val allExtra = customCategories.map {
+            CategoryItem(it.id, it.name, it.emoji, PrimaryPinkLight)
+        }
+        val targetCatId = editingTransaction?.categoryId
+        mutableStateOf((allBase + allExtra).find { it.id == targetCatId } ?: DummyFinanceData.expenseCategories.first())
     }
 
     if (activeCategories.none { it.id == selectedCategory.id }) {
@@ -191,6 +179,7 @@ fun AddTransactionScreen(
         }
         val walletName = selectedWallet?.name ?: "Dompet Harian"
         val titleText = noteText.trim().ifEmpty { selectedCategory.name }
+        val txMillis = selectedDateMillis
         return Transaction(
             id = editingTransaction?.id ?: "tx-${System.currentTimeMillis()}",
             title = titleText,
@@ -200,17 +189,11 @@ fun AddTransactionScreen(
             categoryName = selectedCategory.name,
             emoji = selectedCategory.emoji,
             walletName = walletName,
-            dateGroup = dateLabel,
-            timeLabel = editingTransaction?.timeLabel ?: "Baru saja",
+            dateGroup = DateTimeUtils.formatRelativeDateLabel(txMillis),
+            timeLabel = editingTransaction?.timeLabel ?: DateTimeUtils.formatTimeLabel(System.currentTimeMillis()),
             note = noteText.trim(),
             isVerified = false,
-            hasReceipt = (showReceiptSection && scannedResult != null) || (editingTransaction?.hasReceipt == true),
-            receiptImagePath = if (showReceiptSection) {
-                scannedResult?.imageUriString ?: editingTransaction?.receiptImagePath
-            } else {
-                editingTransaction?.receiptImagePath
-            },
-            createdAtMillis = selectedDateMillis
+            createdAtMillis = txMillis
         )
     }
 
@@ -227,8 +210,7 @@ fun AddTransactionScreen(
                 JejakRpTopBar(
                     title = screenTitle,
                     showBackButton = true,
-                    onBackClick = onBackClick,
-                    onProfileClick = onProfileClick
+                    onBackClick = onBackClick
                 )
             }
         },
@@ -251,9 +233,10 @@ fun AddTransactionScreen(
                                 onClick = {
                                     val tx = buildTransaction() ?: return@JejakRpButton
                                     onSaveTransaction(tx, null, false)
+                                    sessionBatchCount += 1
                                     amountValue = 0L
                                     noteText = ""
-                                    onShowMessage("Tersimpan! Silakan catat transaksi berikutnya.")
+                                    onShowMessage("Tersimpan ($sessionBatchCount)! Silakan catat transaksi berikutnya.")
                                 },
                                 modifier = Modifier.weight(0.85f),
                                 containerColor = PastelButter,
@@ -308,9 +291,6 @@ fun AddTransactionScreen(
                 selectedIndex = types.indexOf(selectedType),
                 onSelect = {
                     selectedType = types[it]
-                    if (selectedType == TransactionType.INCOME) {
-                        showReceiptSection = false
-                    }
                 },
                 selectedContainerColor = activeAccentColor,
                 selectedContentColor = activeTextDark,
@@ -463,32 +443,11 @@ fun AddTransactionScreen(
 
             // Langkah 3: Keterangan / Untuk Apa
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    StepBadgeHeader(
-                        number = "2",
-                        title = "Keterangan",
-                        badgeColor = PastelButter
-                    )
-                    if (isExpense) {
-                        JejakRpChip(
-                            label = if (showReceiptSection) "Tutup Scan" else "📷 Scan Struk",
-                            onClick = {
-                                if (scannedResult == null && !showReceiptSection) {
-                                    onOpenCameraScan()
-                                } else {
-                                    showReceiptSection = !showReceiptSection
-                                }
-                            },
-                            unselectedColor = if (showReceiptSection) ErrorCoral else PastelLavender,
-                            unselectedTextColor = InkBlack,
-                            shadowOffset = 1.5.dp
-                        )
-                    }
-                }
+                StepBadgeHeader(
+                    number = "2",
+                    title = "Keterangan",
+                    badgeColor = PastelButter
+                )
 
                 JejakRpTextField(
                     value = noteText,
@@ -506,159 +465,34 @@ fun AddTransactionScreen(
                 )
             }
 
-            // Kartu hasil scan struk (hanya tampil bila pengguna memakai Scan Struk)
-            if (showReceiptSection && isExpense) {
-                JejakRpCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = PrimaryPinkLight,
-                    shadowOffset = 3.dp,
-                    cornerRadius = 16.dp,
-                    contentPadding = PaddingValues(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "🧾 Hasil Scan Struk",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = OnPrimaryPinkDark
-                        )
-                        JejakRpChip(
-                            label = "Foto Ulang",
-                            onClick = onOpenCameraScan,
-                            unselectedColor = SurfaceWhite,
-                            shadowOffset = 1.5.dp,
-                            leadingContent = {
-                                Icon(
-                                    imageVector = Icons.Outlined.CameraAlt,
-                                    contentDescription = null,
-                                    tint = InkBlack,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    val receiptItems = scannedResult?.items.orEmpty()
-                    val receiptTotal = scannedResult?.detectedTotal ?: receiptItems.sumOf { it.amount }
-                    val receiptMerchant = scannedResult?.merchantName ?: ""
-
-                    if (receiptItems.isEmpty() && receiptTotal == 0L) {
-                        JejakRpCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            containerColor = SurfaceWhite,
-                            shadowOffset = 2.dp,
-                            contentPadding = PaddingValues(10.dp),
-                            onClick = onOpenCameraScan
-                        ) {
-                            Text(
-                                text = "Ketuk Foto Ulang untuk memindai struk belanja.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkVariant
-                            )
-                        }
-                    } else {
-                        JejakRpCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            containerColor = SurfaceWhite,
-                            shadowOffset = 2.dp,
-                            cornerRadius = 12.dp,
-                            contentPadding = PaddingValues(10.dp),
-                            onClick = {
-                                amountValue = receiptTotal
-                                noteText = receiptItems.firstOrNull()?.name ?: receiptMerchant
-                                onShowMessage("Total struk diterapkan: ${formatRupiah(receiptTotal)}")
-                            }
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "✅ Total: ${formatRupiah(receiptTotal)}",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = SecondaryTeal
-                                    )
-                                    Text(
-                                        text = "${receiptItems.size} barang • $receiptMerchant",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = OutlineMuted
-                                    )
-                                }
-                                Surface(
-                                    modifier = Modifier.size(22.dp),
-                                    shape = CircleShape,
-                                    color = SecondarySky,
-                                    border = BorderStroke(1.5.dp, InkBlack)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Check,
-                                            contentDescription = null,
-                                            tint = OnSecondarySky,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (receiptItems.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                HorizontalDivider(thickness = 1.dp, color = InkBlack.copy(alpha = 0.15f))
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    receiptItems.forEach { item ->
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable {
-                                                    amountValue = item.amount
-                                                    noteText = item.name
-                                                    DummyFinanceData.expenseCategories
-                                                        .find { it.id == item.categoryId }
-                                                        ?.let { selectedCategory = it }
-                                                    onShowMessage("Dipilih: ${item.name}")
-                                                }
-                                                .padding(vertical = 2.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = "${item.emoji} ${item.name}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = InkBlack,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Text(
-                                                text = formatRupiah(item.amount),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = ErrorRed
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
             // Langkah 4: Pilih Kategori
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                StepBadgeHeader(
-                    number = "3",
-                    title = "Pilih Kategori",
-                    badgeColor = PastelMint
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    StepBadgeHeader(
+                        number = "3",
+                        title = "Pilih Kategori",
+                        badgeColor = PastelMint
+                    )
+                    JejakRpChip(
+                        label = "Kategori",
+                        onClick = { showAddCategoryDialog = true },
+                        unselectedColor = PastelButter,
+                        unselectedTextColor = InkBlack,
+                        shadowOffset = 1.5.dp,
+                        leadingContent = {
+                            Icon(
+                                imageVector = Icons.Outlined.Add,
+                                contentDescription = null,
+                                tint = InkBlack,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    )
+                }
                 CategoryGrid(
                     categories = activeCategories,
                     selectedCategory = selectedCategory,
@@ -814,16 +648,15 @@ fun AddTransactionScreen(
     }
 
     if (showDatePicker) {
-        val datePickerState = rememberDatePickerState()
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = selectedDateMillis)
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(onClick = {
                     val millis = datePickerState.selectedDateMillis
                     if (millis != null) {
-                        val formatter = SimpleDateFormat("dd MMM yyyy", Locale.forLanguageTag("id-ID"))
-                        dateLabel = formatter.format(Date(millis))
                         selectedDateMillis = millis
+                        dateLabel = DateTimeUtils.formatRelativeDateLabel(millis)
                     }
                     showDatePicker = false
                 }) {
@@ -839,43 +672,89 @@ fun AddTransactionScreen(
             DatePicker(state = datePickerState)
         }
     }
-}
 
-private object ThousandSeparatorTransformation : VisualTransformation {
-    private val formatter = NumberFormat.getNumberInstance(Locale.forLanguageTag("id-ID"))
-
-    override fun filter(text: AnnotatedString): TransformedText {
-        val digits = text.text
-        if (digits.isEmpty()) {
-            return TransformedText(AnnotatedString(""), OffsetMapping.Identity)
-        }
-        val number = digits.toLongOrNull() ?: return TransformedText(text, OffsetMapping.Identity)
-        val formatted = formatter.format(number)
-
-        val offsetMapping = object : OffsetMapping {
-            override fun originalToTransformed(offset: Int): Int {
-                val safeOffset = offset.coerceIn(0, digits.length)
-                if (safeOffset == 0) return 0
-                var digitCount = 0
-                for (i in formatted.indices) {
-                    if (formatted[i].isDigit()) {
-                        digitCount++
-                        if (digitCount == safeOffset) return i + 1
+    if (showAddCategoryDialog) {
+        val emojiChoices = listOf("☕", "🍕", "🛍️", "🚕", "💊", "📚", "🎁", "💼", "🪙", "🏠", "🐾", "🎵")
+        var catName by remember { mutableStateOf("") }
+        var catEmoji by remember { mutableStateOf(emojiChoices.first()) }
+        AlertDialog(
+            onDismissRequest = { showAddCategoryDialog = false },
+            containerColor = SurfaceWhite,
+            title = {
+                Text(
+                    text = if (isExpense) "Tambah Kategori Pengeluaran" else "Tambah Kategori Pemasukan",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = InkBlack
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    JejakRpTextField(
+                        value = catName,
+                        onValueChange = { catName = it },
+                        placeholder = "Nama kategori (mis. Kopi, Kesehatan)"
+                    )
+                    Text("Pilih ikon:", style = MaterialTheme.typography.labelSmall, color = InkVariant)
+                    emojiChoices.chunked(6).forEach { rowEmojis ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            rowEmojis.forEach { emoji ->
+                                val chosen = emoji == catEmoji
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { catEmoji = emoji },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (chosen) activeAccentColor else SurfaceCream,
+                                    border = BorderStroke(if (chosen) 2.dp else 1.dp, InkBlack)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(emoji, fontSize = 18.sp)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
-                return formatted.length
-            }
-
-            override fun transformedToOriginal(offset: Int): Int {
-                val safeOffset = offset.coerceIn(0, formatted.length)
-                var digitCount = 0
-                for (i in 0 until safeOffset) {
-                    if (formatted[i].isDigit()) digitCount++
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val cleanName = catName.trim()
+                    if (cleanName.isEmpty()) {
+                        onShowMessage("Nama kategori tidak boleh kosong.")
+                    } else {
+                        val created = CustomCategory(
+                            id = "cat-${System.currentTimeMillis()}",
+                            name = cleanName,
+                            emoji = catEmoji,
+                            type = selectedType
+                        )
+                        onAddCustomCategory(created)
+                        selectedCategory = CategoryItem(
+                            id = created.id,
+                            name = created.name,
+                            emoji = created.emoji,
+                            accentColor = activeAccentLight
+                        )
+                        showAddCategoryDialog = false
+                        onShowMessage("Kategori \"$cleanName\" ditambahkan.")
+                    }
+                }) {
+                    Text("Simpan", color = PrimaryPlum)
                 }
-                return digitCount.coerceIn(0, digits.length)
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddCategoryDialog = false }) {
+                    Text("Batal", color = InkVariant)
+                }
             }
-        }
-        return TransformedText(AnnotatedString(formatted), offsetMapping)
+        )
     }
 }
 

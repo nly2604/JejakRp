@@ -15,6 +15,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.jejakrp.app.MainActivity
 import com.jejakrp.app.R
+import com.jejakrp.app.data.auth.LocalAuthRepository
+import com.jejakrp.app.data.storage.FinanceRepository
 import java.util.Calendar
 
 object DailyReminderScheduler {
@@ -119,5 +121,16 @@ class DailyReminderReceiver : BroadcastReceiver() {
     private companion object {
         const val CHANNEL_ID = "jejakrp_daily_reminder"
         const val NOTIFICATION_ID = 2008
+    }
+}
+
+class DailyReminderBootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
+        val session = LocalAuthRepository(context.applicationContext).getActiveSession() ?: return
+        val snapshot = FinanceRepository(context.applicationContext).loadSnapshot(session.email)
+        if (snapshot.reminderEnabled && DailyReminderScheduler.hasNotificationPermission(context)) {
+            DailyReminderScheduler.scheduleDailyAt20(context)
+        }
     }
 }

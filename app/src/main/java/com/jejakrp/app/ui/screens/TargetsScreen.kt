@@ -2,6 +2,7 @@ package com.jejakrp.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,9 +24,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,16 +38,20 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.jejakrp.app.data.model.AccountWallet
 import com.jejakrp.app.data.model.SavingsTarget
 import com.jejakrp.app.ui.components.JejakRpButton
 import com.jejakrp.app.ui.components.JejakRpCard
@@ -61,13 +70,20 @@ import com.jejakrp.app.ui.theme.SecondaryTeal
 import com.jejakrp.app.ui.theme.SurfaceContainer
 import com.jejakrp.app.ui.theme.SurfaceCream
 import com.jejakrp.app.ui.theme.SurfaceWhite
+import com.jejakrp.app.ui.util.DateTimeUtils
+import com.jejakrp.app.ui.util.ThousandSeparatorTransformation
 import com.jejakrp.app.ui.util.formatRupiah
+import java.util.Calendar
 
+private val targetEmojiOptions = listOf("🎯", "📱", "✈️", "🏍️", "🏠", "🎓", "💍", "🚨", "💻", "✨")
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TargetsScreen(
     targets: List<SavingsTarget>,
+    wallets: List<AccountWallet> = emptyList(),
     onBackClick: () -> Unit,
-    onAddContribution: (String, Long) -> Unit,
+    onAddContribution: (targetId: String, amount: Long, sourceWalletName: String?) -> Unit,
     onCreateTarget: (SavingsTarget) -> Unit,
     onEditTarget: (SavingsTarget) -> Unit,
     onDeleteTarget: (String) -> Unit,
@@ -325,6 +341,7 @@ fun TargetsScreen(
     // Dialog Tambah Setoran
     depositTarget?.let { target ->
         var amountInput by remember { mutableStateOf("250000") }
+        var selectedSourceWallet by remember { mutableStateOf<AccountWallet?>(null) }
         AlertDialog(
             onDismissRequest = { depositTarget = null },
             containerColor = SurfaceWhite,
@@ -340,17 +357,60 @@ fun TargetsScreen(
                     )
                     JejakRpTextField(
                         value = amountInput,
-                        onValueChange = { txt -> amountInput = txt.filter { it.isDigit() } },
-                        placeholder = "Contoh: 250000",
+                        onValueChange = { txt -> amountInput = txt.filter { it.isDigit() }.take(11) },
+                        placeholder = "Contoh: 250.000",
+                        visualTransformation = ThousandSeparatorTransformation,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
+                    if (wallets.isNotEmpty()) {
+                        Text(
+                            text = "Sumber Dana (Opsional):",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InkVariant
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            JejakRpCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                containerColor = if (selectedSourceWallet == null) PrimaryPinkLight else SurfaceWhite,
+                                shadowOffset = 1.5.dp,
+                                cornerRadius = 10.dp,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                onClick = { selectedSourceWallet = null }
+                            ) {
+                                Text(
+                                    text = "Catat progres saja (tidak memotong kantong)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InkBlack
+                                )
+                            }
+                            wallets.forEach { wallet ->
+                                val isSelected = selectedSourceWallet?.id == wallet.id
+                                JejakRpCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    containerColor = if (isSelected) PrimaryPinkLight else SurfaceWhite,
+                                    shadowOffset = 1.5.dp,
+                                    cornerRadius = 10.dp,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    onClick = { selectedSourceWallet = wallet }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(wallet.name, style = MaterialTheme.typography.labelSmall, color = InkBlack)
+                                        Text(formatRupiah(wallet.balance), style = MaterialTheme.typography.labelSmall, color = InkVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     val value = amountInput.toLongOrNull() ?: 0L
                     if (value > 0L) {
-                        onAddContribution(target.id, value)
+                        onAddContribution(target.id, value, selectedSourceWallet?.name)
                         onShowMessage("Berhasil menabung ${formatRupiah(value)} ke ${target.title}!")
                         depositTarget = null
                     } else {
@@ -370,9 +430,14 @@ fun TargetsScreen(
 
     // Dialog Buat Target Baru
     if (showNewTargetDialog) {
+        val defaultDeadlineMillis = remember {
+            Calendar.getInstance().apply { add(Calendar.MONTH, 6) }.timeInMillis
+        }
         var titleInput by remember { mutableStateOf("") }
         var goalInput by remember { mutableStateOf("5000000") }
-        var deadlineInput by remember { mutableStateOf("Desember 2025") }
+        var selectedEmoji by remember { mutableStateOf(targetEmojiOptions.first()) }
+        var deadlineMillis by remember { mutableLongStateOf(defaultDeadlineMillis) }
+        var showCreateDatePicker by remember { mutableStateOf(false) }
 
         AlertDialog(
             onDismissRequest = { showNewTargetDialog = false },
@@ -389,15 +454,63 @@ fun TargetsScreen(
                     )
                     JejakRpTextField(
                         value = goalInput,
-                        onValueChange = { txt -> goalInput = txt.filter { it.isDigit() } },
+                        onValueChange = { txt -> goalInput = txt.filter { it.isDigit() }.take(11) },
                         placeholder = "Nominal target (Rp)",
+                        visualTransformation = ThousandSeparatorTransformation,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
-                    JejakRpTextField(
-                        value = deadlineInput,
-                        onValueChange = { deadlineInput = it },
-                        placeholder = "Batas waktu (mis. Desember 2025)"
-                    )
+                    JejakRpCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = SurfaceCream,
+                        shadowOffset = 2.dp,
+                        cornerRadius = 12.dp,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        onClick = { showCreateDatePicker = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text("Batas Waktu Target", style = MaterialTheme.typography.labelSmall, color = InkVariant)
+                                Text(DateTimeUtils.formatDateShort(deadlineMillis), style = MaterialTheme.typography.labelLarge, color = InkBlack)
+                            }
+                            Icon(
+                                imageVector = Icons.Outlined.CalendarToday,
+                                contentDescription = "Pilih tanggal",
+                                tint = InkBlack,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Text("Pilih Ikon:", style = MaterialTheme.typography.labelSmall, color = InkVariant)
+                    targetEmojiOptions.chunked(5).forEach { rowEmojis ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            rowEmojis.forEach { emoji ->
+                                val chosen = emoji == selectedEmoji
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { selectedEmoji = emoji },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (chosen) PrimaryPinkLight else SurfaceCream,
+                                    border = BorderStroke(if (chosen) 2.dp else 1.dp, InkBlack)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 5.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(emoji, fontSize = 16.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -410,10 +523,10 @@ fun TargetsScreen(
                             SavingsTarget(
                                 id = "tg-${System.currentTimeMillis()}",
                                 title = titleInput.trim(),
-                                emoji = "✨",
+                                emoji = selectedEmoji,
                                 currentAmount = 0L,
                                 targetAmount = goalVal,
-                                deadlineLabel = deadlineInput.ifBlank { "2025" },
+                                deadlineLabel = DateTimeUtils.formatDateShort(deadlineMillis),
                                 accentColor = SecondarySky
                             )
                         )
@@ -430,13 +543,37 @@ fun TargetsScreen(
                 }
             }
         )
+
+        if (showCreateDatePicker) {
+            val datePickerState = rememberDatePickerState(initialSelectedDateMillis = deadlineMillis)
+            DatePickerDialog(
+                onDismissRequest = { showCreateDatePicker = false },
+                confirmButton = {
+                    TextButton(onClick = {
+                        datePickerState.selectedDateMillis?.let { deadlineMillis = it }
+                        showCreateDatePicker = false
+                    }) {
+                        Text("Pilih", color = PrimaryPlum)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showCreateDatePicker = false }) {
+                        Text("Batal", color = InkVariant)
+                    }
+                }
+            ) {
+                DatePicker(state = datePickerState)
+            }
+        }
     }
 
     // Dialog Edit Target
     editingTarget?.let { target ->
         var titleInput by remember(target.id) { mutableStateOf(target.title) }
         var goalInput by remember(target.id) { mutableStateOf(target.targetAmount.toString()) }
+        var selectedEmoji by remember(target.id) { mutableStateOf(target.emoji) }
         var deadlineInput by remember(target.id) { mutableStateOf(target.deadlineLabel) }
+        var showEditDatePicker by remember(target.id) { mutableStateOf(false) }
 
         AlertDialog(
             onDismissRequest = { editingTarget = null },
@@ -453,15 +590,63 @@ fun TargetsScreen(
                     )
                     JejakRpTextField(
                         value = goalInput,
-                        onValueChange = { txt -> goalInput = txt.filter { it.isDigit() } },
+                        onValueChange = { txt -> goalInput = txt.filter { it.isDigit() }.take(11) },
                         placeholder = "Nominal target (Rp)",
+                        visualTransformation = ThousandSeparatorTransformation,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
-                    JejakRpTextField(
-                        value = deadlineInput,
-                        onValueChange = { deadlineInput = it },
-                        placeholder = "Batas waktu"
-                    )
+                    JejakRpCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = SurfaceCream,
+                        shadowOffset = 2.dp,
+                        cornerRadius = 12.dp,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        onClick = { showEditDatePicker = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text("Batas Waktu Target", style = MaterialTheme.typography.labelSmall, color = InkVariant)
+                                Text(deadlineInput, style = MaterialTheme.typography.labelLarge, color = InkBlack)
+                            }
+                            Icon(
+                                imageVector = Icons.Outlined.CalendarToday,
+                                contentDescription = "Pilih tanggal",
+                                tint = InkBlack,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Text("Pilih Ikon:", style = MaterialTheme.typography.labelSmall, color = InkVariant)
+                    targetEmojiOptions.chunked(5).forEach { rowEmojis ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            rowEmojis.forEach { emoji ->
+                                val chosen = emoji == selectedEmoji
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { selectedEmoji = emoji },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (chosen) PrimaryPinkLight else SurfaceCream,
+                                    border = BorderStroke(if (chosen) 2.dp else 1.dp, InkBlack)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 5.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(emoji, fontSize = 16.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -473,6 +658,7 @@ fun TargetsScreen(
                         onEditTarget(
                             target.copy(
                                 title = titleInput.trim(),
+                                emoji = selectedEmoji,
                                 targetAmount = goalVal,
                                 deadlineLabel = deadlineInput.ifBlank { target.deadlineLabel }
                             )
@@ -490,6 +676,30 @@ fun TargetsScreen(
                 }
             }
         )
+
+        if (showEditDatePicker) {
+            val datePickerState = rememberDatePickerState()
+            DatePickerDialog(
+                onDismissRequest = { showEditDatePicker = false },
+                confirmButton = {
+                    TextButton(onClick = {
+                        datePickerState.selectedDateMillis?.let {
+                            deadlineInput = DateTimeUtils.formatDateShort(it)
+                        }
+                        showEditDatePicker = false
+                    }) {
+                        Text("Pilih", color = PrimaryPlum)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showEditDatePicker = false }) {
+                        Text("Batal", color = InkVariant)
+                    }
+                }
+            ) {
+                DatePicker(state = datePickerState)
+            }
+        }
     }
 
     // Dialog Hapus Target

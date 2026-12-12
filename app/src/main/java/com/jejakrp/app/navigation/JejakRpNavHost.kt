@@ -1,5 +1,6 @@
 package com.jejakrp.app.navigation
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,31 +10,37 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jejakrp.app.data.auth.AuthResult
 import com.jejakrp.app.data.auth.DeviceLockHelper
 import com.jejakrp.app.data.auth.LocalAuthRepository
+import com.jejakrp.app.data.auth.UserSession
 import com.jejakrp.app.data.dummy.DummyFinanceData
 import com.jejakrp.app.data.model.AccountWallet
 import com.jejakrp.app.data.model.AppNotification
-import com.jejakrp.app.data.model.ReceiptScanResult
+import com.jejakrp.app.data.model.CustomCategory
 import com.jejakrp.app.data.model.Transaction
 import com.jejakrp.app.data.model.TransactionType
 import com.jejakrp.app.data.notification.DailyReminderScheduler
 import com.jejakrp.app.data.storage.FinanceRepository
+import com.jejakrp.app.ui.util.DateTimeUtils
 import com.jejakrp.app.ui.util.formatRupiah
 import com.jejakrp.app.ui.components.JejakRpBottomBar
 import com.jejakrp.app.ui.components.JejakRpTopBar
 import com.jejakrp.app.ui.screens.AddTransactionScreen
-import com.jejakrp.app.ui.screens.CameraCaptureScreen
 import com.jejakrp.app.ui.screens.ForgotPasswordScreen
 import com.jejakrp.app.ui.screens.HomeScreen
 import com.jejakrp.app.ui.screens.LoginScreen
@@ -43,12 +50,13 @@ import com.jejakrp.app.ui.screens.PinSetupScreen
 import com.jejakrp.app.ui.screens.ProfileScreen
 import com.jejakrp.app.ui.screens.RegisterScreen
 import com.jejakrp.app.ui.screens.ReportScreen
-import com.jejakrp.app.ui.screens.ScanReceiptScreen
 import com.jejakrp.app.ui.screens.TargetsScreen
 import com.jejakrp.app.ui.screens.TransactionsScreen
 import com.jejakrp.app.ui.screens.WalletsScreen
 import com.jejakrp.app.ui.theme.SurfaceCream
 import kotlinx.coroutines.launch
+
+private const val AUTO_LOCK_BACKGROUND_THRESHOLD_MS = 10L * 60L * 1000L
 
 @Composable
 fun JejakRpNavHost() {
@@ -76,11 +84,14 @@ fun JejakRpNavHost() {
 
     var currentUserName by remember { mutableStateOf(initialSession?.name ?: DummyFinanceData.userName) }
     var currentUserEmail by remember { mutableStateOf(initialSession?.email ?: "") }
+    var currentUserAvatar by remember {
+        mutableStateOf(initialSession?.avatarEmoji ?: UserSession.DEFAULT_AVATAR_EMOJI)
+    }
     var hasAppPin by remember { mutableStateOf(initialHasPin) }
     var deviceUnlockEnabled by remember {
         mutableStateOf(initialSession?.let { authRepository.isDeviceLockEnabled(it.email) } ?: true)
     }
-    val deviceLockSupported = remember(context) { DeviceLockHelper.isDeviceLockAvailable(context) }
+    val fingerprintSupported = remember(context) { DeviceLockHelper.isFingerprintAvailable(context) }
 
     // State keuangan permanen per akun (dimuat dari SharedPreferences + internal storage)
     val wallets = remember {
@@ -95,7 +106,9 @@ fun JejakRpNavHost() {
     val notifications = remember {
         mutableStateListOf(*(initialSnapshot?.notifications ?: emptyList()).toTypedArray())
     }
-    var latestScanResult by remember { mutableStateOf<ReceiptScanResult?>(null) }
+    val customCategories = remember {
+        mutableStateListOf(*(initialSnapshot?.customCategories ?: emptyList()).toTypedArray())
+    }
     var dailyBudgetLimit by remember { mutableStateOf(initialSnapshot?.dailyBudgetLimit ?: 0L) }
     var unassignedNetBalance by remember { mutableStateOf(initialSnapshot?.unassignedNetBalance ?: 0L) }
     var reminderEnabled by remember { mutableStateOf(initialSnapshot?.reminderEnabled ?: false) }
@@ -126,6 +139,8 @@ fun JejakRpNavHost() {
         targets.addAll(snapshot.targets)
         notifications.clear()
         notifications.addAll(snapshot.notifications)
+        customCategories.clear()
+        customCategories.addAll(snapshot.customCategories)
         dailyBudgetLimit = snapshot.dailyBudgetLimit
         unassignedNetBalance = snapshot.unassignedNetBalance
         reminderEnabled = snapshot.reminderEnabled
@@ -139,12 +154,13 @@ fun JejakRpNavHost() {
         DailyReminderScheduler.cancel(context)
         currentUserName = DummyFinanceData.userName
         currentUserEmail = ""
+        currentUserAvatar = UserSession.DEFAULT_AVATAR_EMOJI
         hasAppPin = false
         wallets.clear()
         transactions.clear()
         targets.clear()
         notifications.clear()
-        latestScanResult = null
+        customCategories.clear()
         dailyBudgetLimit = 0L
         unassignedNetBalance = 0L
         reminderEnabled = false
@@ -159,7 +175,7 @@ fun JejakRpNavHost() {
                 emoji = emoji,
                 title = title,
                 message = message,
-                timeLabel = "Baru saja",
+                timeLabel = DateTimeUtils.formatTimeLabel(System.currentTimeMillis()),
                 isRead = false
             )
         )
@@ -184,33 +200,26 @@ fun JejakRpNavHost() {
     }
 
     fun saveOrUpdateTransaction(tx: Transaction) {
-        val persistedReceiptPath = if (tx.hasReceipt && !tx.receiptImagePath.isNullOrBlank()) {
-            financeRepository.persistReceiptImage(tx.receiptImagePath) ?: tx.receiptImagePath
-        } else {
-            tx.receiptImagePath
-        }
-        val finalTx = tx.copy(receiptImagePath = persistedReceiptPath)
-
-        val existingIdx = transactions.indexOfFirst { it.id == finalTx.id }
+        val existingIdx = transactions.indexOfFirst { it.id == tx.id }
         if (existingIdx >= 0) {
             val oldTx = transactions[existingIdx]
             when (oldTx.type) {
                 TransactionType.INCOME -> applyBalanceDelta(oldTx.walletName, -oldTx.amount)
                 TransactionType.EXPENSE -> applyBalanceDelta(oldTx.walletName, oldTx.amount)
             }
-            transactions[existingIdx] = finalTx
+            transactions[existingIdx] = tx
         } else {
-            transactions.add(0, finalTx)
+            transactions.add(0, tx)
         }
-        when (finalTx.type) {
-            TransactionType.INCOME -> applyBalanceDelta(finalTx.walletName, finalTx.amount)
-            TransactionType.EXPENSE -> applyBalanceDelta(finalTx.walletName, -finalTx.amount)
+        when (tx.type) {
+            TransactionType.INCOME -> applyBalanceDelta(tx.walletName, tx.amount)
+            TransactionType.EXPENSE -> applyBalanceDelta(tx.walletName, -tx.amount)
         }
         persistTransactionsAndBalances()
 
-        if (dailyBudgetLimit > 0L && finalTx.type == TransactionType.EXPENSE) {
+        if (dailyBudgetLimit > 0L && tx.type == TransactionType.EXPENSE) {
             val todaySpent = transactions
-                .filter { it.type == TransactionType.EXPENSE && it.dateGroup.startsWith("Hari Ini") }
+                .filter { it.type == TransactionType.EXPENSE && DateTimeUtils.isToday(it.createdAtMillis) }
                 .sumOf { it.amount }
             if (todaySpent >= dailyBudgetLimit) {
                 addNotification(
@@ -247,6 +256,44 @@ fun JejakRpNavHost() {
         }
     }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var backgroundedAtElapsedMs by remember { mutableStateOf<Long?>(null) }
+    val latestEmail by rememberUpdatedState(currentUserEmail)
+    val latestHasPin by rememberUpdatedState(hasAppPin)
+    val latestDestination by rememberUpdatedState(currentDestination)
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    backgroundedAtElapsedMs = SystemClock.elapsedRealtime()
+                }
+                Lifecycle.Event.ON_START -> {
+                    val stoppedAt = backgroundedAtElapsedMs
+                    backgroundedAtElapsedMs = null
+                    if (stoppedAt != null &&
+                        latestEmail.isNotBlank() &&
+                        latestHasPin &&
+                        latestDestination != JejakRpDestination.Login &&
+                        latestDestination != JejakRpDestination.Register &&
+                        latestDestination != JejakRpDestination.ForgotPassword &&
+                        latestDestination != JejakRpDestination.PinLock
+                    ) {
+                        val awayDurationMs = SystemClock.elapsedRealtime() - stoppedAt
+                        if (awayDurationMs > AUTO_LOCK_BACKGROUND_THRESHOLD_MS) {
+                            currentDestination = JejakRpDestination.PinLock
+                        }
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     when (val destination = currentDestination) {
         is JejakRpDestination.Login -> {
             Scaffold(
@@ -261,6 +308,7 @@ fun JejakRpNavHost() {
                                 is AuthResult.Success -> {
                                     currentUserName = result.session.name
                                     currentUserEmail = result.session.email
+                                    currentUserAvatar = result.session.avatarEmoji
                                     loadUserFinanceState(result.session.email)
                                     hasAppPin = authRepository.hasAppPin(result.session.email)
                                     deviceUnlockEnabled = authRepository.isDeviceLockEnabled(result.session.email)
@@ -297,6 +345,7 @@ fun JejakRpNavHost() {
                         is AuthResult.Success -> {
                             currentUserName = result.session.name
                             currentUserEmail = result.session.email
+                            currentUserAvatar = result.session.avatarEmoji
                             loadUserFinanceState(result.session.email)
                             hasAppPin = authRepository.hasAppPin(result.session.email)
                             deviceUnlockEnabled = authRepository.isDeviceLockEnabled(result.session.email)
@@ -314,6 +363,15 @@ fun JejakRpNavHost() {
         is JejakRpDestination.ForgotPassword -> {
             BackHandler { currentDestination = JejakRpDestination.Login }
             ForgotPasswordScreen(
+                deviceLockSupported = fingerprintSupported,
+                isEmailRegistered = { email -> authRepository.isEmailRegistered(email) },
+                hasAppPinForEmail = { email -> authRepository.hasAppPin(email) },
+                getPinLockoutRemainingSeconds = { email ->
+                    authRepository.getPinLockoutRemainingSeconds(email)
+                },
+                onVerifyAppPinForEmail = { email, pin ->
+                    authRepository.recordPinVerificationAttempt(email, pin)
+                },
                 onBackClick = { currentDestination = JejakRpDestination.Login },
                 onResetPasswordSubmit = { email, newPassword, confirmPassword ->
                     when (val res = authRepository.resetPassword(email, newPassword, confirmPassword)) {
@@ -327,13 +385,14 @@ fun JejakRpNavHost() {
         is JejakRpDestination.PinLock -> {
             PinLockScreen(
                 userName = currentUserName,
-                deviceUnlockAvailable = deviceLockSupported && deviceUnlockEnabled,
+                fingerprintAvailable = fingerprintSupported && deviceUnlockEnabled,
+                initialLockoutSeconds = authRepository.getPinLockoutRemainingSeconds(currentUserEmail),
                 onVerifyPin = { inputPin ->
-                    authRepository.verifyAppPin(currentUserEmail, inputPin)
+                    authRepository.recordPinVerificationAttempt(currentUserEmail, inputPin)
                 },
                 onUnlockSuccess = {
-                    lastMainTab = MainTab.HOME
-                    currentDestination = JejakRpDestination.Main(MainTab.HOME)
+                    authRepository.resetPinFailures(currentUserEmail)
+                    currentDestination = JejakRpDestination.Main(lastMainTab)
                 },
                 onForgotPinLogout = {
                     clearSessionState()
@@ -349,30 +408,40 @@ fun JejakRpNavHost() {
                     lastMainTab = MainTab.HOME
                     currentDestination = JejakRpDestination.Main(MainTab.HOME)
                 } else {
-                    currentDestination = JejakRpDestination.Profile
+                    lastMainTab = MainTab.PROFILE
+                    currentDestination = JejakRpDestination.Main(MainTab.PROFILE)
                 }
             }
             PinSetupScreen(
                 isUpdateMode = hasAppPin,
                 allowSkip = destination.allowSkip,
-                deviceLockSupported = deviceLockSupported,
-                initialDeviceUnlockEnabled = deviceUnlockEnabled,
+                initialLockoutSeconds = if (hasAppPin) {
+                    authRepository.getPinLockoutRemainingSeconds(currentUserEmail)
+                } else {
+                    0L
+                },
+                onVerifyOldPin = { oldPin ->
+                    authRepository.recordPinVerificationAttempt(currentUserEmail, oldPin)
+                },
                 onBackClick = {
-                    currentDestination = JejakRpDestination.Profile
+                    lastMainTab = MainTab.PROFILE
+                    currentDestination = JejakRpDestination.Main(MainTab.PROFILE)
                 },
                 onSkipClick = {
                     lastMainTab = MainTab.HOME
                     currentDestination = JejakRpDestination.Main(MainTab.HOME)
                 },
-                onSavePin = { newPin, enableDeviceLock ->
-                    authRepository.saveAppPin(currentUserEmail, newPin, enableDeviceLock)
+                onSavePin = { newPin ->
+                    val keepFingerprint = deviceUnlockEnabled && fingerprintSupported
+                    authRepository.saveAppPin(currentUserEmail, newPin, keepFingerprint)
                     hasAppPin = true
-                    deviceUnlockEnabled = enableDeviceLock
+                    deviceUnlockEnabled = keepFingerprint
                     if (destination.allowSkip) {
                         lastMainTab = MainTab.HOME
                         currentDestination = JejakRpDestination.Main(MainTab.HOME)
                     } else {
-                        currentDestination = JejakRpDestination.Profile
+                        lastMainTab = MainTab.PROFILE
+                        currentDestination = JejakRpDestination.Main(MainTab.PROFILE)
                     }
                     showMessage("Kunci PIN aplikasi berhasil disimpan!")
                 }
@@ -400,14 +469,21 @@ fun JejakRpNavHost() {
             BackHandler { currentDestination = JejakRpDestination.Main(lastMainTab) }
             TargetsScreen(
                 targets = targets,
+                wallets = wallets,
                 onBackClick = { currentDestination = JejakRpDestination.Main(lastMainTab) },
-                onAddContribution = { targetId, amount ->
+                onAddContribution = { targetId, amount, sourceWalletName ->
                     val idx = targets.indexOfFirst { it.id == targetId }
                     if (idx >= 0) {
                         val t = targets[idx]
                         val wasComplete = t.currentAmount >= t.targetAmount
                         val updated = t.copy(currentAmount = t.currentAmount + amount)
                         targets[idx] = updated
+                        if (!sourceWalletName.isNullOrBlank()) {
+                            applyBalanceDelta(sourceWalletName, -amount)
+                            if (currentUserEmail.isNotBlank()) {
+                                financeRepository.saveWallets(currentUserEmail, wallets)
+                            }
+                        }
                         if (currentUserEmail.isNotBlank()) {
                             financeRepository.saveTargets(currentUserEmail, targets)
                         }
@@ -472,93 +548,6 @@ fun JejakRpNavHost() {
             )
         }
 
-        is JejakRpDestination.Profile -> {
-            BackHandler { currentDestination = JejakRpDestination.Main(lastMainTab) }
-            ProfileScreen(
-                userName = currentUserName,
-                userEmail = currentUserEmail,
-                walletCount = wallets.size,
-                transactionCount = transactions.size,
-                targetCount = targets.size,
-                hasAppPin = hasAppPin,
-                deviceLockSupported = deviceLockSupported,
-                deviceUnlockEnabled = deviceUnlockEnabled,
-                reminderEnabled = reminderEnabled,
-                onBackClick = { currentDestination = JejakRpDestination.Main(lastMainTab) },
-                onOpenWallets = { currentDestination = JejakRpDestination.Wallets() },
-                onOpenTargets = { currentDestination = JejakRpDestination.Targets },
-                onOpenNotifications = { currentDestination = JejakRpDestination.Notifications },
-                onSetupOrChangePin = {
-                    currentDestination = JejakRpDestination.SetupPin(allowSkip = false)
-                },
-                onToggleDeviceUnlock = { enabled ->
-                    deviceUnlockEnabled = enabled
-                    authRepository.setDeviceLockEnabled(currentUserEmail, enabled)
-                    showMessage(
-                        if (enabled) "Buka cepat pakai Kunci HP / Sidik Jari diaktifkan."
-                        else "Kunci HP dinonaktifkan. Hanya PIN aplikasi yang aktif."
-                    )
-                },
-                onDisablePin = {
-                    authRepository.clearAppPin(currentUserEmail)
-                    hasAppPin = false
-                    deviceUnlockEnabled = false
-                    showMessage("Kunci PIN aplikasi dimatikan.")
-                },
-                onLockAppNow = {
-                    currentDestination = JejakRpDestination.PinLock
-                },
-                onToggleReminder = { enabled ->
-                    reminderEnabled = enabled
-                    if (currentUserEmail.isNotBlank()) {
-                        financeRepository.saveReminderEnabled(currentUserEmail, enabled)
-                    }
-                    if (enabled) {
-                        DailyReminderScheduler.scheduleDailyAt20(context)
-                        showMessage("Pengingat harian pukul 20:00 diaktifkan.")
-                    } else {
-                        DailyReminderScheduler.cancel(context)
-                        showMessage("Pengingat harian dimatikan.")
-                    }
-                },
-                onLogoutClick = {
-                    clearSessionState()
-                    currentDestination = JejakRpDestination.Login
-                    showMessage("Anda telah keluar dari akun.")
-                }
-            )
-        }
-
-        is JejakRpDestination.CameraScan -> {
-            BackHandler {
-                currentDestination = if (destination.returnToAddTransaction) {
-                    JejakRpDestination.AddTransaction(startWithScan = true)
-                } else {
-                    JejakRpDestination.Main(MainTab.SCAN)
-                }
-            }
-            CameraCaptureScreen(
-                onBackClick = {
-                    currentDestination = if (destination.returnToAddTransaction) {
-                        JejakRpDestination.AddTransaction(startWithScan = true)
-                    } else {
-                        JejakRpDestination.Main(MainTab.SCAN)
-                    }
-                },
-                onScanCompleted = { result ->
-                    latestScanResult = result
-                    if (destination.returnToAddTransaction) {
-                        currentDestination = JejakRpDestination.AddTransaction(startWithScan = true)
-                    } else {
-                        lastMainTab = MainTab.SCAN
-                        currentDestination = JejakRpDestination.Main(MainTab.SCAN)
-                    }
-                    showMessage("Struk ${result.merchantName} berhasil dipindai offline!")
-                },
-                onShowMessage = ::showMessage
-            )
-        }
-
         is JejakRpDestination.AddTransaction -> {
             BackHandler {
                 currentDestination = JejakRpDestination.Main(lastMainTab)
@@ -568,18 +557,17 @@ fun JejakRpNavHost() {
             }
             AddTransactionScreen(
                 wallets = wallets,
-                initialScanMode = destination.startWithScan,
+                customCategories = customCategories,
                 initialType = destination.initialType,
                 editingTransaction = editingTx,
-                scannedResult = if (destination.startWithScan) latestScanResult else null,
                 onBackClick = {
                     currentDestination = JejakRpDestination.Main(lastMainTab)
                 },
-                onProfileClick = {
-                    currentDestination = JejakRpDestination.Profile
-                },
-                onOpenCameraScan = {
-                    currentDestination = JejakRpDestination.CameraScan(returnToAddTransaction = true)
+                onAddCustomCategory = { newCategory ->
+                    customCategories.add(newCategory)
+                    if (currentUserEmail.isNotBlank()) {
+                        financeRepository.saveCustomCategories(currentUserEmail, customCategories)
+                    }
                 },
                 onSaveTransaction = { tx, _, navigateBack ->
                     saveOrUpdateTransaction(tx)
@@ -608,8 +596,11 @@ fun JejakRpNavHost() {
                     Box(modifier = Modifier.statusBarsPadding()) {
                         JejakRpTopBar(
                             title = destination.tab.title,
-                            onProfileClick = {
-                                currentDestination = JejakRpDestination.Profile
+                            hasUnreadNotifications = notifications.any { !it.isRead },
+                            onNotificationsClick = if (destination.tab == MainTab.HOME) {
+                                { currentDestination = JejakRpDestination.Notifications }
+                            } else {
+                                null
                             }
                         )
                     }
@@ -622,7 +613,7 @@ fun JejakRpNavHost() {
                             currentDestination = JejakRpDestination.Main(tab)
                         },
                         onQuickAddClick = {
-                            currentDestination = JejakRpDestination.AddTransaction(startWithScan = false)
+                            currentDestination = JejakRpDestination.AddTransaction()
                         }
                     )
                 }
@@ -634,29 +625,18 @@ fun JejakRpNavHost() {
                 ) {
                     when (destination.tab) {
                         MainTab.HOME -> HomeScreen(
-                            userName = currentUserName,
-                            hasUnreadNotifications = notifications.any { !it.isRead },
                             totalBalance = (wallets.sumOf { it.balance } + unassignedNetBalance).coerceAtLeast(0L),
                             dailyBudgetLimit = dailyBudgetLimit,
                             wallets = wallets,
                             transactions = transactions,
+                            targets = targets,
                             onExpenseClick = {
                                 currentDestination = JejakRpDestination.AddTransaction(
-                                    startWithScan = false,
                                     initialType = TransactionType.EXPENSE
-                                )
-                            },
-                            onIncomeClick = {
-                                currentDestination = JejakRpDestination.AddTransaction(
-                                    startWithScan = false,
-                                    initialType = TransactionType.INCOME
                                 )
                             },
                             onTargetsClick = {
                                 currentDestination = JejakRpDestination.Targets
-                            },
-                            onNotificationsClick = {
-                                currentDestination = JejakRpDestination.Notifications
                             },
                             onManageWalletsClick = { selectedId ->
                                 currentDestination = JejakRpDestination.Wallets(selectedId)
@@ -678,30 +658,7 @@ fun JejakRpNavHost() {
                             onViewAllTransactions = {
                                 lastMainTab = MainTab.TRANSACTIONS
                                 currentDestination = JejakRpDestination.Main(MainTab.TRANSACTIONS)
-                            },
-                            onViewReport = {
-                                lastMainTab = MainTab.REPORT
-                                currentDestination = JejakRpDestination.Main(MainTab.REPORT)
                             }
-                        )
-
-                        MainTab.SCAN -> ScanReceiptScreen(
-                            defaultWalletName = wallets.firstOrNull()?.name ?: "Dompet Harian",
-                            scanResult = latestScanResult,
-                            onScanResultUpdated = { latestScanResult = it },
-                            onOpenCameraScan = {
-                                currentDestination = JejakRpDestination.CameraScan(returnToAddTransaction = false)
-                            },
-                            onSaveScannedItems = { scannedList ->
-                                scannedList.reversed().forEach { saveOrUpdateTransaction(it) }
-                                lastMainTab = MainTab.TRANSACTIONS
-                                currentDestination = JejakRpDestination.Main(MainTab.TRANSACTIONS)
-                                showMessage("${scannedList.size} item dari struk berhasil disimpan.")
-                            },
-                            onOpenManualAdd = {
-                                currentDestination = JejakRpDestination.AddTransaction(startWithScan = true)
-                            },
-                            onShowMessage = ::showMessage
                         )
 
                         MainTab.TRANSACTIONS -> TransactionsScreen(
@@ -719,6 +676,90 @@ fun JejakRpNavHost() {
                             wallets = wallets,
                             transactions = transactions,
                             onShowMessage = ::showMessage
+                        )
+
+                        MainTab.PROFILE -> ProfileScreen(
+                            userName = currentUserName,
+                            userEmail = currentUserEmail,
+                            userAvatar = currentUserAvatar,
+                            walletCount = wallets.size,
+                            transactionCount = transactions.size,
+                            targetCount = targets.size,
+                            hasAppPin = hasAppPin,
+                            deviceLockSupported = fingerprintSupported,
+                            deviceUnlockEnabled = deviceUnlockEnabled,
+                            reminderEnabled = reminderEnabled,
+                            onUpdateProfile = { newName, newAvatar ->
+                                val updated = authRepository.updateProfile(currentUserEmail, newName, newAvatar)
+                                if (updated != null) {
+                                    currentUserName = updated.name
+                                    currentUserAvatar = updated.avatarEmoji
+                                    showMessage("Profil diperbarui.")
+                                }
+                            },
+                            onSetupOrChangePin = {
+                                currentDestination = JejakRpDestination.SetupPin(allowSkip = false)
+                            },
+                            onToggleDeviceUnlock = { enabled ->
+                                deviceUnlockEnabled = enabled
+                                authRepository.setDeviceLockEnabled(currentUserEmail, enabled)
+                                showMessage(
+                                    if (enabled) "Buka cepat pakai Sidik Jari diaktifkan."
+                                    else "Sidik jari dinonaktifkan. Hanya PIN aplikasi yang aktif."
+                                )
+                            },
+                            onDisablePin = {
+                                authRepository.clearAppPin(currentUserEmail)
+                                hasAppPin = false
+                                deviceUnlockEnabled = false
+                                showMessage("Kunci PIN aplikasi dimatikan.")
+                            },
+                            onLockAppNow = {
+                                currentDestination = JejakRpDestination.PinLock
+                            },
+                            onToggleReminder = { enabled ->
+                                reminderEnabled = enabled
+                                if (currentUserEmail.isNotBlank()) {
+                                    financeRepository.saveReminderEnabled(currentUserEmail, enabled)
+                                }
+                                if (enabled) {
+                                    DailyReminderScheduler.scheduleDailyAt20(context)
+                                    showMessage("Pengingat harian pukul 20:00 diaktifkan.")
+                                } else {
+                                    DailyReminderScheduler.cancel(context)
+                                    showMessage("Pengingat harian dimatikan.")
+                                }
+                            },
+                            onChangePassword = { oldPassword, newPassword, confirmPassword ->
+                                when (val res = authRepository.changePassword(
+                                    email = currentUserEmail,
+                                    oldPassword = oldPassword,
+                                    newPassword = newPassword,
+                                    confirmPassword = confirmPassword
+                                )) {
+                                    is AuthResult.Success -> null
+                                    is AuthResult.Error -> res.message
+                                }
+                            },
+                            onDeleteAccount = { password ->
+                                val emailToDelete = currentUserEmail
+                                when (val res = authRepository.deleteAccount(emailToDelete, password)) {
+                                    is AuthResult.Success -> {
+                                        financeRepository.deleteUserData(emailToDelete)
+                                        clearSessionState()
+                                        currentDestination = JejakRpDestination.Login
+                                        showMessage("Akun dan seluruh data Anda telah dihapus permanen.")
+                                        null
+                                    }
+                                    is AuthResult.Error -> res.message
+                                }
+                            },
+                            onShowMessage = ::showMessage,
+                            onLogoutClick = {
+                                clearSessionState()
+                                currentDestination = JejakRpDestination.Login
+                                showMessage("Anda telah keluar dari akun.")
+                            }
                         )
                     }
                 }

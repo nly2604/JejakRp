@@ -1,9 +1,10 @@
 package com.jejakrp.app.ui.screens
 
-import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,11 +18,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -37,16 +41,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.jejakrp.app.data.dummy.DummyFinanceData
 import com.jejakrp.app.data.model.AccountWallet
 import com.jejakrp.app.data.model.Transaction
 import com.jejakrp.app.data.model.TransactionType
@@ -54,6 +58,7 @@ import com.jejakrp.app.data.model.WeeklyTrendPoint
 import com.jejakrp.app.ui.components.JejakRpCard
 import com.jejakrp.app.ui.components.JejakRpChip
 import com.jejakrp.app.ui.components.JejakRpOutlinedButton
+import com.jejakrp.app.ui.components.PdfExportDialog
 import com.jejakrp.app.ui.components.SegmentedTabs
 import com.jejakrp.app.ui.theme.ErrorCoral
 import com.jejakrp.app.ui.theme.ErrorRed
@@ -74,8 +79,22 @@ import com.jejakrp.app.ui.theme.SecondaryTeal
 import com.jejakrp.app.ui.theme.SurfaceContainer
 import com.jejakrp.app.ui.theme.SurfaceLow
 import com.jejakrp.app.ui.theme.SurfaceWhite
+import com.jejakrp.app.ui.util.ReportPdfSpec
 import com.jejakrp.app.ui.util.formatCompactMillions
 import com.jejakrp.app.ui.util.formatRupiah
+import java.util.Calendar
+import java.util.Locale
+import kotlin.math.roundToInt
+
+private val indonesianMonths = listOf(
+    "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+    "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+)
+
+private val indonesianShortMonths = listOf(
+    "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
+    "Jul", "Agu", "Sep", "Okt", "Nov", "Des"
+)
 
 @Composable
 fun ReportScreen(
@@ -83,29 +102,98 @@ fun ReportScreen(
     transactions: List<Transaction>,
     onShowMessage: (String) -> Unit
 ) {
-    val context = LocalContext.current
+    val initialCalendar = remember { Calendar.getInstance() }
     var periodIndex by remember { mutableIntStateOf(0) }
     var viewTabIndex by remember { mutableIntStateOf(0) }
-    var selectedMonth by remember { mutableStateOf("Mei 2025") }
+    var selectedYear by remember { mutableIntStateOf(initialCalendar.get(Calendar.YEAR)) }
+    var selectedMonthIndex by remember { mutableIntStateOf(initialCalendar.get(Calendar.MONTH)) }
     var showMonthDialog by remember { mutableStateOf(false) }
     var showPdfPreviewDialog by remember { mutableStateOf(false) }
 
-    val periodMultiplier = when (periodIndex) {
-        1 -> 3L
-        2 -> 12L
-        else -> 1L
+    val selectedQuarter = (selectedMonthIndex / 3) + 1
+    val periodLabel = when (periodIndex) {
+        1 -> "Q$selectedQuarter $selectedYear"
+        2 -> "Tahun $selectedYear"
+        else -> "${indonesianMonths[selectedMonthIndex]} $selectedYear"
     }
-    val totalIncome = remember(transactions, periodMultiplier) {
-        transactions.filter { it.type == TransactionType.INCOME }.sumOf { it.amount } * periodMultiplier
+
+    val filteredTransactions = remember(transactions, periodIndex, selectedYear, selectedMonthIndex) {
+        val cal = Calendar.getInstance()
+        transactions.filter { tx ->
+            cal.timeInMillis = tx.createdAtMillis
+            val txYear = cal.get(Calendar.YEAR)
+            val txMonth = cal.get(Calendar.MONTH)
+            when (periodIndex) {
+                1 -> txYear == selectedYear && (txMonth / 3) == (selectedMonthIndex / 3)
+                2 -> txYear == selectedYear
+                else -> txYear == selectedYear && txMonth == selectedMonthIndex
+            }
+        }
     }
-    val totalExpense = remember(transactions, periodMultiplier) {
-        transactions.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount } * periodMultiplier
+
+    val totalIncome = remember(filteredTransactions) {
+        filteredTransactions.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
+    }
+    val totalExpense = remember(filteredTransactions) {
+        filteredTransactions.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
     }
     val netCashflow = totalIncome - totalExpense
     val savingRate = if (totalIncome > 0) ((netCashflow.toDouble() / totalIncome) * 100) else 0.0
 
-    val topCategories = remember(transactions, totalExpense) {
-        val expenseTx = transactions.filter { it.type == TransactionType.EXPENSE }
+    val previousPeriodTransactions = remember(transactions, periodIndex, selectedYear, selectedMonthIndex) {
+        val cal = Calendar.getInstance()
+        val (prevYear, prevMonthOrQuarter) = when (periodIndex) {
+            1 -> {
+                val q = selectedMonthIndex / 3
+                if (q == 0) (selectedYear - 1) to 3 else selectedYear to (q - 1)
+            }
+            2 -> (selectedYear - 1) to 0
+            else -> {
+                if (selectedMonthIndex == 0) (selectedYear - 1) to 11 else selectedYear to (selectedMonthIndex - 1)
+            }
+        }
+        transactions.filter { tx ->
+            cal.timeInMillis = tx.createdAtMillis
+            val txYear = cal.get(Calendar.YEAR)
+            val txMonth = cal.get(Calendar.MONTH)
+            when (periodIndex) {
+                1 -> txYear == prevYear && (txMonth / 3) == prevMonthOrQuarter
+                2 -> txYear == prevYear
+                else -> txYear == prevYear && txMonth == prevMonthOrQuarter
+            }
+        }
+    }
+    val prevIncome = remember(previousPeriodTransactions) {
+        previousPeriodTransactions.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
+    }
+    val prevExpense = remember(previousPeriodTransactions) {
+        previousPeriodTransactions.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+    }
+    val incomeBadgeText = remember(totalIncome, prevIncome) {
+        when {
+            prevIncome > 0L -> {
+                val pct = (((totalIncome - prevIncome) * 100.0) / prevIncome).roundToInt()
+                val sign = if (pct >= 0) "+" else ""
+                "$sign$pct% vs lalu"
+            }
+            totalIncome > 0L -> "Masuk"
+            else -> "0%"
+        }
+    }
+    val expenseBadgeText = remember(totalExpense, prevExpense) {
+        when {
+            prevExpense > 0L -> {
+                val pct = (((totalExpense - prevExpense) * 100.0) / prevExpense).roundToInt()
+                val sign = if (pct >= 0) "+" else ""
+                "$sign$pct% vs lalu"
+            }
+            totalExpense > 0L -> "Keluar"
+            else -> "0%"
+        }
+    }
+
+    val topCategories = remember(filteredTransactions, totalExpense) {
+        val expenseTx = filteredTransactions.filter { it.type == TransactionType.EXPENSE }
         if (expenseTx.isEmpty()) {
             emptyList()
         } else {
@@ -119,7 +207,7 @@ fun ReportScreen(
             expenseTx.groupBy { it.categoryName }
                 .entries
                 .mapIndexed { idx, (name, list) ->
-                    val sum = list.sumOf { it.amount } * periodMultiplier
+                    val sum = list.sumOf { it.amount }
                     val pct = if (totalExpense > 0L) ((sum * 100.0) / totalExpense).toInt().coerceIn(1, 100) else 0
                     com.jejakrp.app.data.model.TopCategorySpend(
                         name = name,
@@ -134,21 +222,56 @@ fun ReportScreen(
         }
     }
 
-    val dynamicTrends = remember(totalIncome, totalExpense) {
-        if (totalIncome == 0L && totalExpense == 0L) {
-            listOf(
-                WeeklyTrendPoint("W1", 0L, 0L),
-                WeeklyTrendPoint("W2", 0L, 0L),
-                WeeklyTrendPoint("W3", 0L, 0L),
-                WeeklyTrendPoint("W4", 0L, 0L)
-            )
-        } else {
-            listOf(
-                WeeklyTrendPoint("W1", totalIncome, totalExpense),
-                WeeklyTrendPoint("W2", 0L, 0L),
-                WeeklyTrendPoint("W3", 0L, 0L),
-                WeeklyTrendPoint("W4", 0L, 0L)
-            )
+    val dynamicTrends = remember(filteredTransactions, periodIndex, selectedMonthIndex) {
+        val cal = Calendar.getInstance()
+        when (periodIndex) {
+            1 -> {
+                val quarterStartMonth = (selectedMonthIndex / 3) * 3
+                (0..2).map { offset ->
+                    val targetMonth = quarterStartMonth + offset
+                    val monthTxs = filteredTransactions.filter { tx ->
+                        cal.timeInMillis = tx.createdAtMillis
+                        cal.get(Calendar.MONTH) == targetMonth
+                    }
+                    WeeklyTrendPoint(
+                        label = indonesianShortMonths[targetMonth],
+                        incomeAmount = monthTxs.filter { it.type == TransactionType.INCOME }.sumOf { it.amount },
+                        expenseAmount = monthTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+                    )
+                }
+            }
+            2 -> {
+                (0..3).map { qIndex ->
+                    val qTxs = filteredTransactions.filter { tx ->
+                        cal.timeInMillis = tx.createdAtMillis
+                        (cal.get(Calendar.MONTH) / 3) == qIndex
+                    }
+                    WeeklyTrendPoint(
+                        label = "Q${qIndex + 1}",
+                        incomeAmount = qTxs.filter { it.type == TransactionType.INCOME }.sumOf { it.amount },
+                        expenseAmount = qTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+                    )
+                }
+            }
+            else -> {
+                (0..3).map { weekIdx ->
+                    val weekTxs = filteredTransactions.filter { tx ->
+                        cal.timeInMillis = tx.createdAtMillis
+                        val day = cal.get(Calendar.DAY_OF_MONTH)
+                        when (weekIdx) {
+                            0 -> day in 1..7
+                            1 -> day in 8..14
+                            2 -> day in 15..21
+                            else -> day >= 22
+                        }
+                    }
+                    WeeklyTrendPoint(
+                        label = "W${weekIdx + 1}",
+                        incomeAmount = weekTxs.filter { it.type == TransactionType.INCOME }.sumOf { it.amount },
+                        expenseAmount = weekTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+                    )
+                }
+            }
         }
     }
 
@@ -157,7 +280,7 @@ fun ReportScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Header + Period Pill
+        // Header + Period Pill (hanya tampil pada tab Ringkasan)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -170,27 +293,31 @@ fun ReportScreen(
                     color = InkBlack,
                     modifier = Modifier.weight(1f)
                 )
-                JejakRpChip(
-                    label = "$selectedMonth ⌄",
-                    selected = true,
-                    onClick = { showMonthDialog = true },
-                    selectedColor = PrimaryPinkLight,
-                    selectedTextColor = OnPrimaryPinkDark,
-                    shadowOffset = 2.dp
-                )
+                if (viewTabIndex == 0) {
+                    JejakRpChip(
+                        label = "$periodLabel ⌄",
+                        selected = true,
+                        onClick = { showMonthDialog = true },
+                        selectedColor = PrimaryPinkLight,
+                        selectedTextColor = OnPrimaryPinkDark,
+                        shadowOffset = 2.dp
+                    )
+                }
             }
         }
 
-        // Timeframe Segmented Control
-        item {
-            SegmentedTabs(
-                options = listOf("Bulanan", "Kuartal", "Tahunan"),
-                selectedIndex = periodIndex,
-                onSelect = { periodIndex = it },
-                selectedContainerColor = InkBlack,
-                selectedContentColor = SurfaceWhite,
-                shadowOffset = 2.5.dp
-            )
+        // Timeframe Segmented Control (hanya tampil pada tab Ringkasan)
+        if (viewTabIndex == 0) {
+            item {
+                SegmentedTabs(
+                    options = listOf("Bulanan", "Kuartal", "Tahunan"),
+                    selectedIndex = periodIndex,
+                    onSelect = { periodIndex = it },
+                    selectedContainerColor = InkBlack,
+                    selectedContentColor = SurfaceWhite,
+                    shadowOffset = 2.5.dp
+                )
+            }
         }
 
         // Mode Laporan Segmented Switch
@@ -214,7 +341,7 @@ fun ReportScreen(
                         emoji = "💰",
                         label = "PEMASUKAN",
                         amount = formatRupiah(totalIncome),
-                        badgeText = if (totalIncome > 0L) "Masuk" else "0%",
+                        badgeText = incomeBadgeText,
                         badgeTextColor = SecondaryTeal,
                         containerColor = SecondarySky,
                         labelColor = OnSecondarySky
@@ -224,7 +351,7 @@ fun ReportScreen(
                         emoji = "💸",
                         label = "PENGELUARAN",
                         amount = formatRupiah(totalExpense),
-                        badgeText = if (totalExpense > 0L) "Keluar" else "0%",
+                        badgeText = expenseBadgeText,
                         badgeTextColor = ErrorRed,
                         containerColor = ErrorCoral,
                         labelColor = OnErrorCoral
@@ -248,7 +375,7 @@ fun ReportScreen(
                                 color = PrimaryPinkVariant
                             )
                             JejakRpChip(
-                                label = "Rate: ${String.format(java.util.Locale.US, "%.1f", savingRate)}% 🚀",
+                                label = "Rate: ${String.format(Locale.US, "%.1f", savingRate)}% 🚀",
                                 selected = true,
                                 selectedColor = SurfaceWhite,
                                 selectedTextColor = InkBlack,
@@ -256,120 +383,12 @@ fun ReportScreen(
                             )
                         }
                         Spacer(modifier = Modifier.height(6.dp))
+                        val netPrefix = if (netCashflow >= 0L) "+" else "-"
                         Text(
-                            text = "+${formatRupiah(netCashflow)}",
+                            text = "$netPrefix${formatRupiah(kotlin.math.abs(netCashflow))}",
                             style = MaterialTheme.typography.displaySmall,
                             color = InkBlack
                         )
-                    }
-                }
-            }
-
-            // Kartu JejakRp AI Financial Summary
-            item {
-                JejakRpCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = PrimaryPinkLight,
-                    shadowOffset = 4.dp,
-                    cornerRadius = 22.dp,
-                    contentPadding = PaddingValues(16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(modifier = Modifier.padding(end = 2.dp, bottom = 2.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .offset(x = 2.dp, y = 2.dp)
-                                        .background(InkBlack, CircleShape)
-                                )
-                                Surface(
-                                    modifier = Modifier.size(40.dp),
-                                    shape = CircleShape,
-                                    color = SurfaceWhite,
-                                    border = BorderStroke(1.5.dp, InkBlack)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(text = "🤓", fontSize = 20.sp)
-                                    }
-                                }
-                            }
-                            Column {
-                                Text(
-                                    text = "JejakRp AI",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = InkBlack
-                                )
-                                Text(
-                                    text = "Ringkasan",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = PrimaryPinkVariant
-                                )
-                            }
-                        }
-
-                        JejakRpChip(
-                            label = selectedMonth,
-                            selected = true,
-                            selectedColor = SurfaceWhite,
-                            selectedTextColor = InkBlack,
-                            shadowOffset = 2.dp
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    JejakRpCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        containerColor = SurfaceWhite.copy(alpha = 0.9f),
-                        shadowOffset = 2.dp,
-                        cornerRadius = 14.dp,
-                        contentPadding = PaddingValues(12.dp)
-                    ) {
-                        Text(
-                            text = if (transactions.isEmpty()) {
-                                "Belum ada data. Mulai catat transaksi!"
-                            } else {
-                                "Saving rate ${String.format(java.util.Locale.US, "%.1f", savingRate)}% 🔥"
-                            },
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = InkBlack
-                        )
-                    }
-
-                    if (transactions.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            DummyFinanceData.reportInsights.forEach { insight ->
-                                JejakRpCard(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    containerColor = SurfaceWhite,
-                                    shadowOffset = 2.dp,
-                                    cornerRadius = 12.dp,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Text(text = insight.emoji, fontSize = 18.sp)
-                                        Text(
-                                            text = insight.text,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = InkBlack
-                                        )
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -389,7 +408,11 @@ fun ReportScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "📈 Trend Harian",
+                            text = when (periodIndex) {
+                                1 -> "📈 Trend Kuartal"
+                                2 -> "📈 Trend Tahunan"
+                                else -> "📈 Trend Mingguan"
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             color = InkBlack
                         )
@@ -544,7 +567,7 @@ fun ReportScreen(
                     contentPadding = PaddingValues(18.dp)
                 ) {
                     Text(
-                        text = "TOTAL SALDO KANTONG",
+                        text = "TOTAL SALDO KANTONG SAAT INI",
                         style = MaterialTheme.typography.labelSmall,
                         color = PrimaryPinkVariant
                     )
@@ -610,67 +633,169 @@ fun ReportScreen(
     }
 
     if (showMonthDialog) {
-        val months = listOf("Mei 2025", "April 2025", "Maret 2025")
+        var dialogYear by remember(showMonthDialog) { mutableIntStateOf(selectedYear) }
+        val monthsWithData = remember(transactions, dialogYear) {
+            val cal = Calendar.getInstance()
+            transactions.mapNotNull { tx ->
+                cal.timeInMillis = tx.createdAtMillis
+                if (cal.get(Calendar.YEAR) == dialogYear) cal.get(Calendar.MONTH) else null
+            }.toSet()
+        }
         AlertDialog(
             onDismissRequest = { showMonthDialog = false },
             containerColor = SurfaceWhite,
-            title = { Text("Pilih Bulan Laporan", style = MaterialTheme.typography.titleMedium, color = InkBlack) },
+            title = {
+                Text("Pilih Bulan & Tahun", style = MaterialTheme.typography.titleMedium, color = InkBlack)
+            },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    months.forEach { month ->
-                        JejakRpCard(
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // Pemilih Tahun Real (< Tahun >)
+                    JejakRpCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = PrimaryPinkLight,
+                        shadowOffset = 2.dp,
+                        cornerRadius = 14.dp,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                            containerColor = if (month == selectedMonth) PrimaryPinkLight else SurfaceWhite,
-                            shadowOffset = 2.dp,
-                            contentPadding = PaddingValues(12.dp),
-                            onClick = {
-                                selectedMonth = month
-                                showMonthDialog = false
-                                onShowMessage("Laporan diperbarui ke periode $month")
-                            }
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(month, style = MaterialTheme.typography.titleSmall, color = InkBlack)
+                            Surface(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .clickable { dialogYear = (dialogYear - 1).coerceAtLeast(2000) },
+                                shape = CircleShape,
+                                color = SurfaceWhite,
+                                border = BorderStroke(1.5.dp, InkBlack)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.ChevronLeft,
+                                        contentDescription = "Tahun sebelumnya",
+                                        tint = InkBlack,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = "Tahun $dialogYear",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = InkBlack
+                            )
+
+                            Surface(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .clickable { dialogYear = (dialogYear + 1).coerceAtMost(2100) },
+                                shape = CircleShape,
+                                color = SurfaceWhite,
+                                border = BorderStroke(1.5.dp, InkBlack)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.ChevronRight,
+                                        contentDescription = "Tahun berikutnya",
+                                        tint = InkBlack,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Grid 12 Bulan Real (2 kolom x 6 baris)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        indonesianMonths.chunked(2).forEachIndexed { rowIdx, pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                pair.forEachIndexed { colIdx, monthName ->
+                                    val monthIdx = rowIdx * 2 + colIdx
+                                    val isSelected = dialogYear == selectedYear && monthIdx == selectedMonthIndex
+                                    val hasData = monthIdx in monthsWithData
+                                    JejakRpCard(
+                                        modifier = Modifier.weight(1f),
+                                        containerColor = if (isSelected) PrimaryPinkLight else SurfaceWhite,
+                                        shadowOffset = 2.dp,
+                                        cornerRadius = 12.dp,
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                        onClick = {
+                                            selectedYear = dialogYear
+                                            selectedMonthIndex = monthIdx
+                                            showMonthDialog = false
+                                            val updatedLabel = when (periodIndex) {
+                                                1 -> "Q${(monthIdx / 3) + 1} $dialogYear"
+                                                2 -> "Tahun $dialogYear"
+                                                else -> "$monthName $dialogYear"
+                                            }
+                                            onShowMessage("Laporan diperbarui ke periode $updatedLabel")
+                                        }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = monthName,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = InkBlack,
+                                                maxLines = 1
+                                            )
+                                            if (hasData) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(7.dp)
+                                                        .background(SecondaryTeal, CircleShape)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showMonthDialog = false }) { Text("Tutup", color = PrimaryPlum) }
+                TextButton(onClick = {
+                    val cal = Calendar.getInstance()
+                    selectedYear = cal.get(Calendar.YEAR)
+                    selectedMonthIndex = cal.get(Calendar.MONTH)
+                    showMonthDialog = false
+                    onShowMessage("Laporan kembali ke bulan ini (${indonesianMonths[selectedMonthIndex]} $selectedYear)")
+                }) {
+                    Text("Bulan Ini", color = PrimaryPlum)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMonthDialog = false }) { Text("Tutup", color = InkVariant) }
             }
         )
     }
 
     if (showPdfPreviewDialog) {
-        val reportText = buildString {
-            appendLine("LAPORAN KEUANGAN JEJAKRP - $selectedMonth")
-            appendLine("Pemasukan: ${formatRupiah(totalIncome)}")
-            appendLine("Pengeluaran: ${formatRupiah(totalExpense)}")
-            appendLine("Selisih Bersih: +${formatRupiah(netCashflow)}")
-            appendLine("Saving Rate: ${String.format(java.util.Locale.US, "%.1f", savingRate)}%")
-        }
-        AlertDialog(
-            onDismissRequest = { showPdfPreviewDialog = false },
-            containerColor = SurfaceWhite,
-            title = { Text("Ringkasan Laporan ($selectedMonth) 📄", style = MaterialTheme.typography.titleMedium, color = InkBlack) },
-            text = {
-                Text(reportText, style = MaterialTheme.typography.bodySmall, color = InkVariant)
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, "Laporan Keuangan JejakRp - $selectedMonth")
-                        putExtra(Intent.EXTRA_TEXT, reportText)
-                    }
-                    context.startActivity(Intent.createChooser(shareIntent, "Bagikan Laporan Keuangan"))
-                    showPdfPreviewDialog = false
-                }) {
-                    Text("Bagikan Laporan", color = PrimaryPlum)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPdfPreviewDialog = false }) { Text("Tutup", color = InkVariant) }
-            }
+        PdfExportDialog(
+            dialogTitle = "Export Laporan PDF ($periodLabel) 📄",
+            filePrefix = "laporan_keuangan_jejakrp",
+            pdfSpec = ReportPdfSpec(
+                title = "Laporan Keuangan JejakRp",
+                periodLabel = periodLabel,
+                totalIncome = totalIncome,
+                totalExpense = totalExpense,
+                savingRate = savingRate,
+                topCategories = topCategories,
+                wallets = wallets,
+                transactions = filteredTransactions
+            ),
+            onDismiss = { showPdfPreviewDialog = false },
+            onShowMessage = onShowMessage
         )
     }
 }
@@ -770,18 +895,20 @@ private fun NeoBrutalBarChart(points: List<WeeklyTrendPoint>) {
     val maxAmount = remember(points) {
         points.maxOfOrNull { maxOf(it.incomeAmount, it.expenseAmount) }?.coerceAtLeast(1L) ?: 1L
     }
+    var selectedBarIndex by remember(points) { mutableStateOf<Int?>(null) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Bottom
         ) {
+            val hasData = points.any { it.incomeAmount > 0L || it.expenseAmount > 0L }
             Column(
                 modifier = Modifier.height(110.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("4jt", style = MaterialTheme.typography.labelSmall, color = OutlineMuted)
-                Text("2jt", style = MaterialTheme.typography.labelSmall, color = OutlineMuted)
+                Text(if (hasData) formatCompactMillions(maxAmount) else "100rb", style = MaterialTheme.typography.labelSmall, color = OutlineMuted)
+                Text(if (hasData) formatCompactMillions(maxAmount / 2) else "50rb", style = MaterialTheme.typography.labelSmall, color = OutlineMuted)
                 Text("0", style = MaterialTheme.typography.labelSmall, color = OutlineMuted)
             }
 
@@ -790,6 +917,15 @@ private fun NeoBrutalBarChart(points: List<WeeklyTrendPoint>) {
                     .weight(1f)
                     .height(110.dp)
                     .padding(start = 8.dp)
+                    .pointerInput(points) {
+                        detectTapGestures { offset ->
+                            if (points.isNotEmpty() && size.width > 0) {
+                                val groupW = size.width.toFloat() / points.size
+                                val tappedIdx = (offset.x / groupW).toInt().coerceIn(0, points.lastIndex)
+                                selectedBarIndex = if (selectedBarIndex == tappedIdx) null else tappedIdx
+                            }
+                        }
+                    }
             ) {
                 val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
                 listOf(0.15f, 0.55f).forEach { yRatio ->
@@ -809,6 +945,16 @@ private fun NeoBrutalBarChart(points: List<WeeklyTrendPoint>) {
 
                 points.forEachIndexed { index, point ->
                     val centerX = groupWidth * index + groupWidth / 2f
+                    val isSelected = selectedBarIndex == index
+                    if (isSelected) {
+                        drawRoundRect(
+                            color = PrimaryPinkLight.copy(alpha = 0.45f),
+                            topLeft = Offset(groupWidth * index + 4.dp.toPx(), 0f),
+                            size = Size(groupWidth - 8.dp.toPx(), size.height),
+                            cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
+                        )
+                    }
+
                     val incomeH = (point.incomeAmount.toFloat() / maxAmount) * usableHeight
                     val expenseH = (point.expenseAmount.toFloat() / maxAmount) * usableHeight
                     val corner = CornerRadius(4.dp.toPx(), 4.dp.toPx())
@@ -821,7 +967,7 @@ private fun NeoBrutalBarChart(points: List<WeeklyTrendPoint>) {
                         topLeft = inTopLeft,
                         size = inSize,
                         cornerRadius = corner,
-                        style = Stroke(width = 1.8.dp.toPx())
+                        style = Stroke(width = if (isSelected) 2.4.dp.toPx() else 1.8.dp.toPx())
                     )
 
                     val exTopLeft = Offset(centerX + gap / 2f, size.height - expenseH)
@@ -832,7 +978,7 @@ private fun NeoBrutalBarChart(points: List<WeeklyTrendPoint>) {
                         topLeft = exTopLeft,
                         size = exSize,
                         cornerRadius = corner,
-                        style = Stroke(width = 1.8.dp.toPx())
+                        style = Stroke(width = if (isSelected) 2.4.dp.toPx() else 1.8.dp.toPx())
                     )
                 }
 
@@ -851,13 +997,62 @@ private fun NeoBrutalBarChart(points: List<WeeklyTrendPoint>) {
                 .padding(start = 26.dp),
             horizontalArrangement = Arrangement.SpaceAround
         ) {
-            points.forEach { point ->
-                Text(
-                    text = point.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = InkBlack
-                )
+            points.forEachIndexed { index, point ->
+                val isSelected = selectedBarIndex == index
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            selectedBarIndex = if (selectedBarIndex == index) null else index
+                        },
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (isSelected) PrimaryPinkLight else Color.Transparent,
+                    border = if (isSelected) BorderStroke(1.dp, InkBlack) else null
+                ) {
+                    Text(
+                        text = point.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = InkBlack,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
             }
+        }
+
+        val activePoint = selectedBarIndex?.let { points.getOrNull(it) }
+        if (activePoint != null) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                color = SurfaceWhite,
+                border = BorderStroke(1.5.dp, InkBlack)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(activePoint.label, style = MaterialTheme.typography.labelLarge, color = InkBlack)
+                    Text(
+                        text = "Masuk ${formatRupiah(activePoint.incomeAmount)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SecondaryTeal
+                    )
+                    Text(
+                        text = "Keluar ${formatRupiah(activePoint.expenseAmount)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ErrorRed
+                    )
+                }
+            }
+        } else {
+            Text(
+                text = "Ketuk batang grafik untuk melihat detail nominal.",
+                style = MaterialTheme.typography.bodySmall,
+                color = OutlineMuted
+            )
         }
     }
 }

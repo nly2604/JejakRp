@@ -1,10 +1,6 @@
 package com.jejakrp.app.ui.screens
 
-import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,17 +30,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.jejakrp.app.data.model.Transaction
 import com.jejakrp.app.data.model.TransactionType
 import com.jejakrp.app.ui.components.JejakRpCard
@@ -65,10 +55,8 @@ import com.jejakrp.app.ui.theme.SecondarySky
 import com.jejakrp.app.ui.theme.SecondarySkyLight
 import com.jejakrp.app.ui.theme.SecondaryTeal
 import com.jejakrp.app.ui.theme.SurfaceWhite
+import com.jejakrp.app.ui.util.DateTimeUtils
 import com.jejakrp.app.ui.util.formatRupiah
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -86,7 +74,6 @@ fun TransactionsScreen(
     onDeleteTransaction: (String) -> Unit,
     onShowMessage: (String) -> Unit
 ) {
-    val context = LocalContext.current
     val monthFormatter = remember {
         SimpleDateFormat("MMMM yyyy", Locale.forLanguageTag("id-ID"))
     }
@@ -97,8 +84,7 @@ fun TransactionsScreen(
 
     var showMonthDialog by remember { mutableStateOf(false) }
     var showCategoryDialog by remember { mutableStateOf(false) }
-    var showExportDialog by remember { mutableStateOf(false) }
-    var receiptPreviewTx by remember { mutableStateOf<Transaction?>(null) }
+    var deletingTransaction by remember { mutableStateOf<Transaction?>(null) }
 
     val availableCategories = remember(transactions) {
         transactions.map { it.categoryName }.distinct()
@@ -131,11 +117,11 @@ fun TransactionsScreen(
                 tx.walletName.contains(searchQuery, ignoreCase = true) ||
                 tx.note.contains(searchQuery, ignoreCase = true)
             matchesFilter && matchesCategory && matchesMonth && matchesSearch
-        }
+        }.sortedByDescending { it.createdAtMillis }
     }
 
     val groupedTransactions = remember(filteredTransactions) {
-        filteredTransactions.groupBy { it.dateGroup }
+        filteredTransactions.groupBy { DateTimeUtils.formatRelativeDateLabel(it.createdAtMillis) }
     }
 
     LazyColumn(
@@ -143,7 +129,7 @@ fun TransactionsScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Header + Badge Bulanan
+        // Header + Badge Jumlah
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -238,60 +224,6 @@ fun TransactionsScreen(
                         selectedTextColor = SurfaceWhite,
                         unselectedColor = SurfaceWhite,
                         unselectedTextColor = InkBlack
-                    )
-                }
-            }
-        }
-
-        // Export Banner Card
-        item {
-            JejakRpCard(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = PrimaryPinkLight,
-                shadowOffset = 3.dp,
-                cornerRadius = 18.dp,
-                contentPadding = PaddingValues(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(modifier = Modifier.padding(end = 2.dp, bottom = 2.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .offset(x = 2.dp, y = 2.dp)
-                                    .background(InkBlack, RoundedCornerShape(10.dp))
-                            )
-                            Surface(
-                                modifier = Modifier.size(36.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                color = SurfaceWhite,
-                                border = BorderStroke(1.5.dp, InkBlack)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(text = "📥", fontSize = 18.sp)
-                                }
-                            }
-                        }
-                        Text(
-                            text = "Export Laporan",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = OnPrimaryPinkDark
-                        )
-                    }
-
-                    JejakRpChip(
-                        label = "Download",
-                        onClick = { showExportDialog = true },
-                        unselectedColor = SurfaceWhite,
-                        unselectedTextColor = InkBlack,
-                        shadowOffset = 2.dp
                     )
                 }
             }
@@ -393,8 +325,7 @@ fun TransactionsScreen(
                         transaction = transaction,
                         compactMode = false,
                         onEditClick = { onEditTransaction(transaction) },
-                        onDeleteClick = { onDeleteTransaction(transaction.id) },
-                        onReceiptClick = { receiptPreviewTx = transaction }
+                        onDeleteClick = { deletingTransaction = transaction }
                     )
                 }
             }
@@ -476,92 +407,32 @@ fun TransactionsScreen(
         )
     }
 
-    if (showExportDialog) {
-        val totalIn = filteredTransactions.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
-        val totalOut = filteredTransactions.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
-        val summaryText = buildString {
-            appendLine("Rekap Transaksi JejakRp ($selectedMonth)")
-            appendLine("Total Pemasukan: ${formatRupiah(totalIn)}")
-            appendLine("Total Pengeluaran: ${formatRupiah(totalOut)}")
-            appendLine("Jumlah Transaksi: ${filteredTransactions.size}")
-            appendLine()
-            filteredTransactions.forEach {
-                val sign = if (it.type == TransactionType.INCOME) "+" else "-"
-                appendLine("• ${it.title} ($sign${formatRupiah(it.amount)}) - ${it.walletName}")
-            }
-        }
+    deletingTransaction?.let { tx ->
         AlertDialog(
-            onDismissRequest = { showExportDialog = false },
+            onDismissRequest = { deletingTransaction = null },
             containerColor = SurfaceWhite,
-            title = { Text("Export Laporan ($selectedMonth)", style = MaterialTheme.typography.titleMedium, color = InkBlack) },
+            title = {
+                Text("Hapus Transaksi?", style = MaterialTheme.typography.titleMedium, color = InkBlack)
+            },
             text = {
                 Text(
-                    text = summaryText,
+                    text = "Transaksi \"${tx.title}\" (${formatRupiah(tx.amount)}) akan dihapus dan saldo kantong terkait akan disesuaikan kembali.",
                     style = MaterialTheme.typography.bodySmall,
                     color = InkVariant
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, "Rekap Keuangan JejakRp - $selectedMonth")
-                        putExtra(Intent.EXTRA_TEXT, summaryText)
-                    }
-                    context.startActivity(Intent.createChooser(shareIntent, "Bagikan Rekap Transaksi"))
-                    showExportDialog = false
+                    onDeleteTransaction(tx.id)
+                    deletingTransaction = null
                 }) {
-                    Text("Bagikan / Simpan", color = PrimaryPlum)
+                    Text("Hapus", color = ErrorRed)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showExportDialog = false }) { Text("Tutup", color = InkVariant) }
-            }
-        )
-    }
-
-    receiptPreviewTx?.let { tx ->
-        val receiptBitmap by produceState<Bitmap?>(initialValue = null, tx.receiptImagePath) {
-            value = withContext(Dispatchers.IO) {
-                val path = tx.receiptImagePath
-                if (!path.isNullOrBlank() && File(path).exists()) {
-                    BitmapFactory.decodeFile(path)
-                } else null
-            }
-        }
-        AlertDialog(
-            onDismissRequest = { receiptPreviewTx = null },
-            containerColor = SurfaceWhite,
-            title = { Text("Detail Struk Terlampir 🧾", style = MaterialTheme.typography.titleMedium, color = InkBlack) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (receiptBitmap != null) {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(180.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.5.dp, InkBlack)
-                        ) {
-                            Image(
-                                bitmap = receiptBitmap!!.asImageBitmap(),
-                                contentDescription = "Foto Struk ${tx.title}",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(RoundedCornerShape(12.dp))
-                            )
-                        }
-                    }
-                    Text("Merchant: ${tx.title}", style = MaterialTheme.typography.titleSmall, color = InkBlack)
-                    Text("Tanggal: ${tx.dateGroup} (${tx.timeLabel})", style = MaterialTheme.typography.bodySmall, color = InkVariant)
-                    Text("Dompet: ${tx.walletName}", style = MaterialTheme.typography.bodySmall, color = InkVariant)
-                    Text("Total Struk: ${formatRupiah(tx.amount)}", style = MaterialTheme.typography.titleMedium, color = ErrorRed)
-                    Text("Status: ✅ Cocok dengan struk (Offline)", style = MaterialTheme.typography.bodySmall, color = SecondaryTeal)
+                TextButton(onClick = { deletingTransaction = null }) {
+                    Text("Batal", color = InkVariant)
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { receiptPreviewTx = null }) { Text("Tutup", color = PrimaryPlum) }
             }
         )
     }

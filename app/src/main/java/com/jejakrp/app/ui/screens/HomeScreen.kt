@@ -28,7 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -49,9 +48,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jejakrp.app.data.model.AccountWallet
+import com.jejakrp.app.data.model.SavingsTarget
 import com.jejakrp.app.data.model.Transaction
 import com.jejakrp.app.data.model.TransactionType
 import com.jejakrp.app.ui.components.JejakRpCard
@@ -64,7 +65,6 @@ import com.jejakrp.app.ui.theme.ErrorRed
 import com.jejakrp.app.ui.theme.InkBlack
 import com.jejakrp.app.ui.theme.InkVariant
 import com.jejakrp.app.ui.theme.OnPrimaryPinkDark
-import com.jejakrp.app.ui.theme.OnSecondarySkyDark
 import com.jejakrp.app.ui.theme.PrimaryPink
 import com.jejakrp.app.ui.theme.PrimaryPinkLight
 import com.jejakrp.app.ui.theme.PrimaryPlum
@@ -75,37 +75,35 @@ import com.jejakrp.app.ui.theme.SurfaceContainer
 import com.jejakrp.app.ui.theme.SurfaceHigh
 import com.jejakrp.app.ui.theme.SurfaceLow
 import com.jejakrp.app.ui.theme.SurfaceWhite
+import com.jejakrp.app.ui.util.DateTimeUtils
+import com.jejakrp.app.ui.util.ThousandSeparatorTransformation
 import com.jejakrp.app.ui.util.formatRupiah
 import com.jejakrp.app.ui.util.formatSignedRupiah
 
 @Composable
 fun HomeScreen(
-    userName: String,
-    hasUnreadNotifications: Boolean,
     totalBalance: Long,
     dailyBudgetLimit: Long,
     wallets: List<AccountWallet>,
     transactions: List<Transaction>,
+    targets: List<SavingsTarget>,
     onExpenseClick: () -> Unit,
-    onIncomeClick: () -> Unit,
     onTargetsClick: () -> Unit,
-    onNotificationsClick: () -> Unit,
     onManageWalletsClick: (String?) -> Unit,
     onUpdateDailyBudget: (Long) -> Unit,
-    onViewAllTransactions: () -> Unit,
-    onViewReport: () -> Unit
+    onViewAllTransactions: () -> Unit
 ) {
     var balanceVisible by remember { mutableStateOf(true) }
     var showBudgetDialog by remember { mutableStateOf(false) }
 
     val todayIncome = remember(transactions) {
         transactions
-            .filter { it.type == TransactionType.INCOME && it.dateGroup.startsWith("Hari Ini") }
+            .filter { it.type == TransactionType.INCOME && DateTimeUtils.isToday(it.createdAtMillis) }
             .sumOf { it.amount }
     }
     val todayExpense = remember(transactions) {
         transactions
-            .filter { it.type == TransactionType.EXPENSE && it.dateGroup.startsWith("Hari Ini") }
+            .filter { it.type == TransactionType.EXPENSE && DateTimeUtils.isToday(it.createdAtMillis) }
             .sumOf { it.amount }
     }
 
@@ -114,81 +112,6 @@ fun HomeScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        // Header Sapaan & Notifikasi
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(modifier = Modifier.padding(end = 2.dp, bottom = 2.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .offset(x = 2.dp, y = 2.dp)
-                                .background(InkBlack, CircleShape)
-                        )
-                        Surface(
-                            modifier = Modifier.size(46.dp),
-                            shape = CircleShape,
-                            color = PrimaryPinkLight,
-                            border = BorderStroke(1.5.dp, InkBlack)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(text = "👩🏽", fontSize = 22.sp)
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = "Hai, $userName! 👋",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = InkBlack
-                    )
-                }
-
-                Box(modifier = Modifier.padding(end = 2.dp, bottom = 2.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .offset(x = 2.dp, y = 2.dp)
-                            .background(InkBlack, CircleShape)
-                    )
-                    Surface(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onNotificationsClick),
-                        shape = CircleShape,
-                        color = SurfaceWhite,
-                        border = BorderStroke(1.5.dp, InkBlack)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.Notifications,
-                                contentDescription = "Notifikasi",
-                                tint = InkBlack,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                    if (hasUnreadNotifications) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = 6.dp, end = 6.dp)
-                                .size(8.dp)
-                                .background(ErrorRed, CircleShape)
-                        )
-                    }
-                }
-            }
-        }
-
         // Hero Card: Total Saldo (fokus catat masuk & keluar)
         item {
             JejakRpCard(
@@ -238,35 +161,6 @@ fun HomeScreen(
                     style = MaterialTheme.typography.displaySmall,
                     color = InkBlack
                 )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    HomeHeroMiniPill(
-                        text = "💸 Keluar",
-                        bgColor = SurfaceWhite,
-                        textColor = InkBlack,
-                        onClick = onExpenseClick,
-                        modifier = Modifier.weight(1f)
-                    )
-                    HomeHeroMiniPill(
-                        text = "💰 Masuk",
-                        bgColor = SurfaceWhite,
-                        textColor = InkBlack,
-                        onClick = onIncomeClick,
-                        modifier = Modifier.weight(1f)
-                    )
-                    HomeHeroMiniPill(
-                        text = "🎯 Target",
-                        bgColor = SecondarySkyLight,
-                        textColor = OnSecondarySkyDark,
-                        onClick = onTargetsClick,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
             }
         }
 
@@ -507,90 +401,58 @@ fun HomeScreen(
             }
         }
 
-        // Widget Mini JejakRp AI Insight (Sky Blue Pastel)
+        // Menu Target Tabungan
         item {
             JejakRpCard(
                 modifier = Modifier.fillMaxWidth(),
-                containerColor = SecondarySkyLight,
+                containerColor = SurfaceWhite,
                 shadowOffset = 3.dp,
-                cornerRadius = 18.dp,
-                contentPadding = PaddingValues(16.dp)
+                contentPadding = PaddingValues(14.dp),
+                onClick = onTargetsClick
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.Top
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(modifier = Modifier.padding(end = 2.dp, bottom = 2.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .offset(x = 2.dp, y = 2.dp)
-                                .background(InkBlack, RoundedCornerShape(12.dp))
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Surface(
                             modifier = Modifier.size(40.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            color = PrimaryPinkLight,
+                            shape = RoundedCornerShape(10.dp),
+                            color = SecondarySkyLight,
                             border = BorderStroke(1.5.dp, InkBlack)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Text(text = "🪙", fontSize = 18.sp)
+                                Text(text = "🎯", fontSize = 19.sp)
                             }
                         }
-                    }
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = InkBlack
-                            ) {
-                                Text(
-                                    text = "⚡ Ringkasan Harian",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = SurfaceWhite,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
+                        Column {
                             Text(
-                                text = "Offline",
+                                text = "Target Tabungan",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = InkBlack
+                            )
+                            Text(
+                                text = if (targets.isEmpty()) {
+                                    "Pantau progres tabungan & tambah setoran"
+                                } else {
+                                    "${targets.size} target aktif • Pantau progres & tambah setoran"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = OnSecondarySkyDark,
-                                maxLines = 1,
-                                softWrap = false
+                                color = InkVariant
                             )
                         }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Text(
-                            text = if (transactions.isEmpty()) {
-                                "\"Belum ada catatan. Yuk mulai catat! ✨\""
-                            } else {
-                                "\"${transactions.size} transaksi harian tercatat rapi ☕✨\""
-                            },
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = OnSecondarySkyDark
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        JejakRpChip(
-                            label = "Cek Laporan →",
-                            onClick = onViewReport,
-                            unselectedColor = SurfaceWhite,
-                            unselectedTextColor = InkBlack,
-                            shadowOffset = 1.5.dp
-                        )
                     }
+                    Icon(
+                        imageVector = Icons.Outlined.ChevronRight,
+                        contentDescription = "Buka Target Tabungan",
+                        tint = InkBlack,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
@@ -686,8 +548,9 @@ fun HomeScreen(
                     )
                     JejakRpTextField(
                         value = budgetInput,
-                        onValueChange = { txt -> budgetInput = txt.filter { it.isDigit() } },
-                        placeholder = "Contoh: 100000",
+                        onValueChange = { txt -> budgetInput = txt.filter { it.isDigit() }.take(11) },
+                        placeholder = "Contoh: 100.000",
+                        visualTransformation = ThousandSeparatorTransformation,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
                 }
@@ -707,47 +570,6 @@ fun HomeScreen(
                 }
             }
         )
-    }
-}
-
-@Composable
-private fun HomeHeroMiniPill(
-    text: String,
-    bgColor: Color,
-    textColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val shape = RoundedCornerShape(50)
-    Box(modifier = modifier.padding(end = 2.dp, bottom = 2.dp)) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .offset(x = 2.dp, y = 2.dp)
-                .background(InkBlack, shape)
-        )
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .clickable(onClick = onClick),
-            shape = shape,
-            color = bgColor,
-            border = BorderStroke(1.5.dp, InkBlack)
-        ) {
-            Box(
-                modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = textColor,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-        }
     }
 }
 
@@ -838,12 +660,16 @@ private fun WalletCarouselCard(
                         Text(
                             text = wallet.name,
                             style = MaterialTheme.typography.bodySmall,
-                            color = wallet.subtitleColor
+                            color = wallet.subtitleColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = if (balanceVisible) formatRupiah(wallet.balance) else "Rp ••••••",
                             style = MaterialTheme.typography.titleMedium,
-                            color = InkBlack
+                            color = InkBlack,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

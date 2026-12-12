@@ -1,24 +1,24 @@
 package com.jejakrp.app.data.storage
 
 import android.content.Context
-import android.net.Uri
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.jejakrp.app.data.auth.AuthLogic
 import com.jejakrp.app.data.model.AccountWallet
 import com.jejakrp.app.data.model.AppNotification
+import com.jejakrp.app.data.model.CustomCategory
 import com.jejakrp.app.data.model.SavingsTarget
 import com.jejakrp.app.data.model.Transaction
 import com.jejakrp.app.data.model.TransactionType
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 
 data class UserFinanceSnapshot(
     val wallets: List<AccountWallet> = emptyList(),
     val transactions: List<Transaction> = emptyList(),
     val targets: List<SavingsTarget> = emptyList(),
     val notifications: List<AppNotification> = emptyList(),
+    val customCategories: List<CustomCategory> = emptyList(),
     val dailyBudgetLimit: Long = 0L,
     val unassignedNetBalance: Long = 0L,
     val reminderEnabled: Boolean = false
@@ -88,10 +88,6 @@ object FinanceJsonCodec {
                     put("timeLabel", tx.timeLabel)
                     put("note", tx.note)
                     put("isVerified", tx.isVerified)
-                    put("hasReceipt", tx.hasReceipt)
-                    if (tx.receiptImagePath != null) {
-                        put("receiptImagePath", tx.receiptImagePath)
-                    }
                     put("createdAtMillis", tx.createdAtMillis)
                 }
             )
@@ -123,8 +119,6 @@ object FinanceJsonCodec {
                             timeLabel = obj.optString("timeLabel"),
                             note = obj.optString("note"),
                             isVerified = obj.optBoolean("isVerified", false),
-                            hasReceipt = obj.optBoolean("hasReceipt", false),
-                            receiptImagePath = obj.optString("receiptImagePath", "").takeIf { it.isNotBlank() },
                             createdAtMillis = obj.optLong("createdAtMillis", System.currentTimeMillis())
                         )
                     )
@@ -212,10 +206,48 @@ object FinanceJsonCodec {
             }
         }.getOrDefault(emptyList())
     }
+
+    fun encodeCustomCategories(categories: List<CustomCategory>): String {
+        val array = JSONArray()
+        categories.forEach { c ->
+            array.put(
+                JSONObject().apply {
+                    put("id", c.id)
+                    put("name", c.name)
+                    put("emoji", c.emoji)
+                    put("type", c.type.name)
+                }
+            )
+        }
+        return array.toString()
+    }
+
+    fun decodeCustomCategories(raw: String?): List<CustomCategory> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val obj = array.getJSONObject(i)
+                    val type = runCatching {
+                        TransactionType.valueOf(obj.optString("type", TransactionType.EXPENSE.name))
+                    }.getOrDefault(TransactionType.EXPENSE)
+                    add(
+                        CustomCategory(
+                            id = obj.optString("id"),
+                            name = obj.optString("name"),
+                            emoji = obj.optString("emoji").ifBlank { "🏷️" },
+                            type = type
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
 }
 
 /**
- * Penyimpanan permanen data keuangan per akun di perangkat menggunakan SharedPreferences + internal storage untuk foto struk.
+ * Penyimpanan permanen data keuangan per akun di perangkat menggunakan SharedPreferences.
  */
 class FinanceRepository(private val context: Context) {
     private val appContext = context.applicationContext
@@ -237,9 +269,76 @@ class FinanceRepository(private val context: Context) {
             transactions = FinanceJsonCodec.decodeTransactions(prefs.getString(KEY_TRANSACTIONS, null)),
             targets = FinanceJsonCodec.decodeTargets(prefs.getString(KEY_TARGETS, null)),
             notifications = FinanceJsonCodec.decodeNotifications(prefs.getString(KEY_NOTIFICATIONS, null)),
+            customCategories = FinanceJsonCodec.decodeCustomCategories(prefs.getString(KEY_CUSTOM_CATEGORIES, null)),
             dailyBudgetLimit = prefs.getLong(KEY_DAILY_BUDGET, 0L),
             unassignedNetBalance = prefs.getLong(KEY_UNASSIGNED_BALANCE, 0L),
             reminderEnabled = prefs.getBoolean(KEY_REMINDER_ENABLED, false)
+        )
+    }
+
+    fun saveCustomCategories(userEmail: String, categories: List<CustomCategory>) {
+        prefsForUser(userEmail).edit()
+            .putString(KEY_CUSTOM_CATEGORIES, FinanceJsonCodec.encodeCustomCategories(categories))
+            .apply()
+    }
+
+    /**
+     * Mengekspor seluruh data keuangan pengguna menjadi string JSON untuk cadangan.
+     */
+    fun exportBackupJson(userEmail: String): String {
+        val snap = loadSnapshot(userEmail)
+        return JSONObject().apply {
+            put("app", "JejakRp")
+            put("version", 1)
+            put("exportedAtMillis", System.currentTimeMillis())
+            put("wallets", JSONArray(FinanceJsonCodec.encodeWallets(snap.wallets)))
+            put("transactions", JSONArray(FinanceJsonCodec.encodeTransactions(snap.transactions)))
+            put("targets", JSONArray(FinanceJsonCodec.encodeTargets(snap.targets)))
+            put("notifications", JSONArray(FinanceJsonCodec.encodeNotifications(snap.notifications)))
+            put("customCategories", JSONArray(FinanceJsonCodec.encodeCustomCategories(snap.customCategories)))
+            put("dailyBudgetLimit", snap.dailyBudgetLimit)
+            put("unassignedNetBalance", snap.unassignedNetBalance)
+            put("reminderEnabled", snap.reminderEnabled)
+        }.toString(2)
+    }
+
+    /**
+     * Memulihkan data keuangan pengguna dari string JSON cadangan dan menyimpannya ke perangkat.
+     */
+    fun importBackupJson(userEmail: String, rawJson: String): Result<UserFinanceSnapshot> = runCatching {
+        val root = JSONObject(rawJson)
+        if (root.optString("app") != "JejakRp") {
+            error("File cadangan bukan format JejakRp yang valid.")
+        }
+        val wallets = FinanceJsonCodec.decodeWallets(root.optJSONArray("wallets")?.toString())
+        val transactions = FinanceJsonCodec.decodeTransactions(root.optJSONArray("transactions")?.toString())
+        val targets = FinanceJsonCodec.decodeTargets(root.optJSONArray("targets")?.toString())
+        val notifications = FinanceJsonCodec.decodeNotifications(root.optJSONArray("notifications")?.toString())
+        val customCategories = FinanceJsonCodec.decodeCustomCategories(root.optJSONArray("customCategories")?.toString())
+        val dailyBudget = root.optLong("dailyBudgetLimit", 0L)
+        val unassignedBalance = root.optLong("unassignedNetBalance", 0L)
+        val reminder = root.optBoolean("reminderEnabled", false)
+
+        prefsForUser(userEmail).edit()
+            .putString(KEY_WALLETS, FinanceJsonCodec.encodeWallets(wallets))
+            .putString(KEY_TRANSACTIONS, FinanceJsonCodec.encodeTransactions(transactions))
+            .putString(KEY_TARGETS, FinanceJsonCodec.encodeTargets(targets))
+            .putString(KEY_NOTIFICATIONS, FinanceJsonCodec.encodeNotifications(notifications))
+            .putString(KEY_CUSTOM_CATEGORIES, FinanceJsonCodec.encodeCustomCategories(customCategories))
+            .putLong(KEY_DAILY_BUDGET, dailyBudget)
+            .putLong(KEY_UNASSIGNED_BALANCE, unassignedBalance)
+            .putBoolean(KEY_REMINDER_ENABLED, reminder)
+            .apply()
+
+        UserFinanceSnapshot(
+            wallets = wallets,
+            transactions = transactions,
+            targets = targets,
+            notifications = notifications,
+            customCategories = customCategories,
+            dailyBudgetLimit = dailyBudget,
+            unassignedNetBalance = unassignedBalance,
+            reminderEnabled = reminder
         )
     }
 
@@ -280,41 +379,8 @@ class FinanceRepository(private val context: Context) {
             .apply()
     }
 
-    /**
-     * Menyalin foto struk sementara ke direktori internal permanen agar tidak hilang saat cache dibersihkan.
-     */
-    fun persistReceiptImage(sourceUriString: String?): String? {
-        if (sourceUriString.isNullOrBlank()) return null
-        val receiptsDir = File(appContext.filesDir, "receipts").apply { mkdirs() }
-
-        // Jika sudah berada di folder permanen receipts/, langsung pakai
-        val parsedUri = runCatching { Uri.parse(sourceUriString) }.getOrNull()
-        val existingPath = if (parsedUri?.scheme == "file") parsedUri.path else sourceUriString
-        if (existingPath != null && existingPath.startsWith(receiptsDir.absolutePath) && File(existingPath).exists()) {
-            return existingPath
-        }
-
-        val destFile = File(receiptsDir, "receipt_${System.currentTimeMillis()}.jpg")
-        return runCatching {
-            val copied = when {
-                parsedUri?.scheme == "content" || parsedUri?.scheme == "file" -> {
-                    appContext.contentResolver.openInputStream(parsedUri)?.use { input ->
-                        destFile.outputStream().use { output -> input.copyTo(output) }
-                        true
-                    } ?: false
-                }
-                else -> {
-                    val srcFile = File(sourceUriString)
-                    if (srcFile.exists()) {
-                        srcFile.copyTo(destFile, overwrite = true)
-                        true
-                    } else {
-                        false
-                    }
-                }
-            }
-            if (copied && destFile.exists() && destFile.length() > 0L) destFile.absolutePath else null
-        }.getOrNull()
+    fun deleteUserData(userEmail: String) {
+        prefsForUser(userEmail).edit().clear().apply()
     }
 
     private companion object {
@@ -322,6 +388,7 @@ class FinanceRepository(private val context: Context) {
         const val KEY_TRANSACTIONS = "transactions_json"
         const val KEY_TARGETS = "targets_json"
         const val KEY_NOTIFICATIONS = "notifications_json"
+        const val KEY_CUSTOM_CATEGORIES = "custom_categories_json"
         const val KEY_DAILY_BUDGET = "daily_budget_limit"
         const val KEY_UNASSIGNED_BALANCE = "unassigned_net_balance"
         const val KEY_REMINDER_ENABLED = "reminder_enabled"
