@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -64,6 +63,7 @@ import com.jejakrp.app.ui.theme.ErrorRed
 import com.jejakrp.app.ui.theme.InkBlack
 import com.jejakrp.app.ui.theme.InkVariant
 import com.jejakrp.app.ui.theme.OnErrorCoral
+import com.jejakrp.app.ui.theme.OutlineVariant
 import com.jejakrp.app.ui.theme.PastelButter
 import com.jejakrp.app.ui.theme.PastelMint
 import com.jejakrp.app.ui.theme.PrimaryPink
@@ -80,9 +80,7 @@ fun ProfileScreen(
     userName: String,
     userEmail: String,
     userAvatar: String,
-    walletCount: Int,
     transactionCount: Int,
-    targetCount: Int,
     hasAppPin: Boolean,
     deviceLockSupported: Boolean,
     deviceUnlockEnabled: Boolean,
@@ -141,22 +139,14 @@ fun ProfileScreen(
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Box(modifier = Modifier.padding(end = 2.dp, bottom = 2.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(62.dp)
-                                        .offset(x = 2.dp, y = 2.dp)
-                                        .background(InkBlack, CircleShape)
-                                )
-                                Surface(
-                                    modifier = Modifier.size(62.dp),
-                                    shape = CircleShape,
-                                    color = PrimaryPink,
-                                    border = BorderStroke(2.dp, InkBlack)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(text = userAvatar, fontSize = 30.sp)
-                                    }
+                            Surface(
+                                modifier = Modifier.size(62.dp),
+                                shape = CircleShape,
+                                color = PrimaryPink,
+                                border = BorderStroke(1.5.dp, PrimaryPlum.copy(alpha = 0.45f))
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(text = userAvatar, fontSize = 30.sp)
                                 }
                             }
 
@@ -196,17 +186,6 @@ fun ProfileScreen(
                                 )
                             }
                         )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ProfileStatBox("$walletCount", "Dompet", Modifier.weight(1f))
-                        ProfileStatBox("$transactionCount", "Transaksi", Modifier.weight(1f))
-                        ProfileStatBox("$targetCount", "Target", Modifier.weight(1f))
                     }
                 }
             }
@@ -399,11 +378,14 @@ fun ProfileScreen(
                                 Surface(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(12.dp))
                                         .clickable { avatarInput = emoji },
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                     color = if (chosen) PrimaryPinkLight else SurfaceCream,
-                                    border = BorderStroke(if (chosen) 2.dp else 1.dp, InkBlack)
+                                    border = BorderStroke(
+                                        width = if (chosen) 1.5.dp else 1.dp,
+                                        color = if (chosen) PrimaryPlum else OutlineVariant
+                                    )
                                 ) {
                                     Box(
                                         modifier = Modifier.padding(vertical = 6.dp),
@@ -649,24 +631,6 @@ private fun PasswordVisibilityToggle(
 }
 
 @Composable
-private fun ProfileStatBox(value: String, label: String, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = SurfaceWhite,
-        border = BorderStroke(1.5.dp, InkBlack)
-    ) {
-        Column(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(text = value, style = MaterialTheme.typography.titleMedium, color = InkBlack)
-            Text(text = label, style = MaterialTheme.typography.labelSmall, color = InkVariant)
-        }
-    }
-}
-
-@Composable
 private fun ProfileMenuCard(
     emoji: String,
     title: String,
@@ -692,9 +656,9 @@ private fun ProfileMenuCard(
             ) {
                 Surface(
                     modifier = Modifier.size(38.dp),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = badgeColor,
-                    border = BorderStroke(1.5.dp, InkBlack)
+                    border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.75f))
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(text = emoji, fontSize = 18.sp)

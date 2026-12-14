@@ -4,6 +4,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 object DateTimeUtils {
     private val idLocale = Locale.forLanguageTag("id-ID")
@@ -49,5 +50,24 @@ object DateTimeUtils {
     fun formatTimeLabel(millis: Long): String {
         val formatter = SimpleDateFormat("HH:mm", idLocale)
         return formatter.format(Date(millis))
+    }
+
+    /**
+     * Menggabungkan tanggal pilihan Material3 DatePicker (UTC midnight) dengan jam lokal saat ini.
+     */
+    fun combineDateWithTime(
+        pickedUtcDateMillis: Long,
+        timeSourceMillis: Long = System.currentTimeMillis()
+    ): Long {
+        val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            timeInMillis = pickedUtcDateMillis
+        }
+        val localCal = Calendar.getInstance().apply {
+            timeInMillis = timeSourceMillis
+            set(Calendar.YEAR, utcCal.get(Calendar.YEAR))
+            set(Calendar.MONTH, utcCal.get(Calendar.MONTH))
+            set(Calendar.DAY_OF_MONTH, utcCal.get(Calendar.DAY_OF_MONTH))
+        }
+        return localCal.timeInMillis
     }
 }

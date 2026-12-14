@@ -7,26 +7,28 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,31 +39,32 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jejakrp.app.data.auth.AuthLogic
 import com.jejakrp.app.data.auth.PinCheckResult
 import com.jejakrp.app.data.auth.rememberFingerprintUnlockLauncher
-import kotlinx.coroutines.delay
-import com.jejakrp.app.ui.components.JejakRpButton
 import com.jejakrp.app.ui.components.JejakRpCard
 import com.jejakrp.app.ui.components.JejakRpOutlinedButton
 import com.jejakrp.app.ui.components.JejakRpTextField
-import com.jejakrp.app.ui.components.JejakRpTopBar
-import com.jejakrp.app.ui.theme.ErrorCoral
 import com.jejakrp.app.ui.theme.ErrorRed
 import com.jejakrp.app.ui.theme.InkBlack
 import com.jejakrp.app.ui.theme.InkVariant
 import com.jejakrp.app.ui.theme.OnSecondarySkyDark
-import com.jejakrp.app.ui.theme.PrimaryPinkLight
+import com.jejakrp.app.ui.theme.OutlineVariant
 import com.jejakrp.app.ui.theme.PrimaryPlum
 import com.jejakrp.app.ui.theme.SecondarySkyLight
 import com.jejakrp.app.ui.theme.SurfaceCream
 import com.jejakrp.app.ui.theme.SurfaceWhite
+import kotlinx.coroutines.delay
 
 @Composable
 fun ForgotPasswordScreen(
@@ -78,6 +81,8 @@ fun ForgotPasswordScreen(
     var confirmPassword by remember { mutableStateOf("") }
     var newPassVisible by remember { mutableStateOf(false) }
     var confirmPassVisible by remember { mutableStateOf(false) }
+    var newPasswordFocused by remember { mutableStateOf(false) }
+    var confirmPasswordFocused by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var resetSuccess by remember { mutableStateOf(false) }
     var showPinVerifyDialog by remember { mutableStateOf(false) }
@@ -104,223 +109,216 @@ fun ForgotPasswordScreen(
         onError = { msg -> errorMessage = msg }
     )
 
-    Scaffold(
-        containerColor = SurfaceCream,
-        topBar = {
-            Box(modifier = Modifier.statusBarsPadding()) {
-                JejakRpTopBar(
-                    title = "Reset Kata Sandi",
-                    showBackButton = true,
-                    onBackClick = onBackClick
-                )
+    val isCoveringEyes = (newPasswordFocused && !newPassVisible) ||
+        (confirmPasswordFocused && !confirmPassVisible)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SurfaceCream)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 28.dp, vertical = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onBackClick),
+                shape = CircleShape,
+                color = SurfaceWhite,
+                border = BorderStroke(1.dp, OutlineVariant)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = "Kembali",
+                        tint = PrimaryPlum,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(SurfaceCream)
-                .padding(innerPadding)
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        Text(
+            text = "JejakRp.",
+            style = MaterialTheme.typography.displaySmall.copy(
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.5).sp
+            ),
+            color = PrimaryPlum,
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Text(
+            text = "Atur ulang kata sandi :)",
+            style = MaterialTheme.typography.bodyMedium,
+            color = InkVariant,
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        AuthCoinHero(
+            coverEyes = isCoveringEyes,
+            showBubble = !isCoveringEyes,
+            bubbleText = if (resetSuccess) "Sip!" else "Hai!"
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        if (resetSuccess) {
             JejakRpCard(
                 modifier = Modifier.fillMaxWidth(),
-                containerColor = PrimaryPinkLight,
-                shadowOffset = 4.dp,
+                containerColor = SecondarySkyLight,
+                borderColor = OutlineVariant,
                 contentPadding = PaddingValues(18.dp)
             ) {
                 Text(
-                    text = "Atur Ulang Kata Sandi 🔐",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = InkBlack
+                    text = "✅ Kata Sandi Diperbarui!",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = OnSecondarySkyDark
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Masukkan email akunmu yang sudah terdaftar beserta kata sandi baru.",
+                    text = "Kata sandi untuk $email berhasil diubah. Silakan masuk kembali menggunakan kata sandi baru.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = InkVariant
+                    color = OnSecondarySkyDark
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                AuthPrimaryPillButton(
+                    text = "KEMBALI MASUK",
+                    containerColor = PrimaryPlum,
+                    contentColor = SurfaceWhite,
+                    onClick = onBackClick
                 )
             }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                AuthPillTextField(
+                    value = email,
+                    onValueChange = {
+                        email = it
+                        errorMessage = null
+                    },
+                    placeholder = "Email terdaftar (nama@email.com)",
+                    leadingEmoji = "✉️",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                )
 
-            if (resetSuccess) {
-                JejakRpCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = SecondarySkyLight,
-                    shadowOffset = 4.dp,
-                    contentPadding = PaddingValues(18.dp)
-                ) {
-                    Text(
-                        text = "✅ Kata Sandi Diperbarui!",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = OnSecondarySkyDark
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Kata sandi untuk $email berhasil diubah. Silakan masuk kembali menggunakan kata sandi baru.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = OnSecondarySkyDark
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    JejakRpOutlinedButton(
-                        text = "Kembali ke Halaman Masuk",
-                        onClick = onBackClick,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            } else {
-                JejakRpCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = SurfaceWhite,
-                    shadowOffset = 4.dp,
-                    contentPadding = PaddingValues(16.dp)
-                ) {
-                    Text(
-                        text = "Email Terdaftar",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = InkBlack
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    JejakRpTextField(
-                        value = email,
-                        onValueChange = {
-                            email = it
-                            errorMessage = null
-                        },
-                        placeholder = "nama@email.com",
-                        leadingIcon = { Text(text = "✉️", fontSize = 15.sp) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = "Kata Sandi Baru",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = InkBlack
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    JejakRpTextField(
-                        value = newPassword,
-                        onValueChange = {
-                            newPassword = it
-                            errorMessage = null
-                        },
-                        placeholder = "Minimal 6 karakter",
-                        leadingIcon = { Text(text = "🔒", fontSize = 15.sp) },
-                        trailingIcon = {
-                            IconButton(
-                                onClick = { newPassVisible = !newPassVisible },
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (newPassVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                    contentDescription = if (newPassVisible) "Sembunyikan kata sandi" else "Tampilkan kata sandi",
-                                    tint = InkVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        },
-                        visualTransformation = if (newPassVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = "Ulangi Kata Sandi Baru",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = InkBlack
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    JejakRpTextField(
-                        value = confirmPassword,
-                        onValueChange = {
-                            confirmPassword = it
-                            errorMessage = null
-                        },
-                        placeholder = "Ketik ulang kata sandi baru",
-                        leadingIcon = { Text(text = "🔑", fontSize = 15.sp) },
-                        trailingIcon = {
-                            IconButton(
-                                onClick = { confirmPassVisible = !confirmPassVisible },
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (confirmPassVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                    contentDescription = if (confirmPassVisible) "Sembunyikan kata sandi" else "Tampilkan kata sandi",
-                                    tint = InkVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        },
-                        visualTransformation = if (confirmPassVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-                    )
-
-                    if (errorMessage != null) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            color = ErrorCoral,
-                            border = BorderStroke(1.5.dp, InkBlack)
+                AuthPillTextField(
+                    value = newPassword,
+                    onValueChange = {
+                        newPassword = it
+                        errorMessage = null
+                    },
+                    placeholder = "Kata sandi baru (min. 6 karakter)",
+                    leadingEmoji = "🔒",
+                    onFocusChange = { newPasswordFocused = it },
+                    visualTransformation = if (newPassVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    trailingIcon = {
+                        IconButton(
+                            onClick = { newPassVisible = !newPassVisible },
+                            modifier = Modifier.size(30.dp)
                         ) {
-                            Text(
-                                text = errorMessage.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ErrorRed,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            Icon(
+                                imageVector = if (newPassVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                contentDescription = if (newPassVisible) "Sembunyikan kata sandi" else "Tampilkan kata sandi",
+                                tint = InkVariant,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
+                )
 
-                    Spacer(modifier = Modifier.height(16.dp))
-                    JejakRpButton(
-                        text = "Simpan Kata Sandi Baru",
-                        onClick = {
-                            val cleanEmail = AuthLogic.normalizeEmail(email)
-                            when {
-                                !AuthLogic.isValidEmail(cleanEmail) -> {
-                                    errorMessage = "Masukkan alamat email yang valid."
-                                }
-                                !isEmailRegistered(cleanEmail) -> {
-                                    errorMessage = "Email belum terdaftar di perangkat ini."
-                                }
-                                newPassword.length < 6 -> {
-                                    errorMessage = "Kata sandi baru minimal 6 karakter."
-                                }
-                                newPassword != confirmPassword -> {
-                                    errorMessage = "Konfirmasi kata sandi tidak cocok."
-                                }
-                                hasAppPinForEmail(cleanEmail) -> {
-                                    pinInput = ""
-                                    pinDialogError = null
-                                    pinLockoutSeconds = getPinLockoutRemainingSeconds(cleanEmail)
-                                    showPinVerifyDialog = true
-                                }
-                                deviceLockSupported -> {
-                                    launchFingerprintUnlock()
-                                }
-                                else -> {
-                                    val err = onResetPasswordSubmit(email, newPassword, confirmPassword)
-                                    if (err == null) {
-                                        resetSuccess = true
-                                    } else {
-                                        errorMessage = err
-                                    }
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        containerColor = PrimaryPlum,
-                        contentColor = SurfaceWhite,
-                        shadowOffset = 3.dp
-                    )
-                }
+                AuthPillTextField(
+                    value = confirmPassword,
+                    onValueChange = {
+                        confirmPassword = it
+                        errorMessage = null
+                    },
+                    placeholder = "Ulangi kata sandi baru",
+                    leadingEmoji = "🔑",
+                    onFocusChange = { confirmPasswordFocused = it },
+                    visualTransformation = if (confirmPassVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    trailingIcon = {
+                        IconButton(
+                            onClick = { confirmPassVisible = !confirmPassVisible },
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (confirmPassVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                contentDescription = if (confirmPassVisible) "Sembunyikan kata sandi" else "Tampilkan kata sandi",
+                                tint = InkVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                )
             }
+
+            if (errorMessage != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                AuthErrorBanner(message = errorMessage.orEmpty())
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            AuthPrimaryPillButton(
+                text = "SIMPAN KATA SANDI",
+                containerColor = PrimaryPlum,
+                contentColor = SurfaceWhite,
+                onClick = {
+                    val cleanEmail = AuthLogic.normalizeEmail(email)
+                    when {
+                        !AuthLogic.isValidEmail(cleanEmail) -> {
+                            errorMessage = "Masukkan alamat email yang valid."
+                        }
+                        !isEmailRegistered(cleanEmail) -> {
+                            errorMessage = "Email belum terdaftar di perangkat ini."
+                        }
+                        newPassword.length < 6 -> {
+                            errorMessage = "Kata sandi baru minimal 6 karakter."
+                        }
+                        newPassword != confirmPassword -> {
+                            errorMessage = "Konfirmasi kata sandi tidak cocok."
+                        }
+                        hasAppPinForEmail(cleanEmail) -> {
+                            pinInput = ""
+                            pinDialogError = null
+                            pinLockoutSeconds = getPinLockoutRemainingSeconds(cleanEmail)
+                            showPinVerifyDialog = true
+                        }
+                        deviceLockSupported -> {
+                            launchFingerprintUnlock()
+                        }
+                        else -> {
+                            val err = onResetPasswordSubmit(email, newPassword, confirmPassword)
+                            if (err == null) {
+                                resetSuccess = true
+                            } else {
+                                errorMessage = err
+                            }
+                        }
+                    }
+                }
+            )
         }
     }
 

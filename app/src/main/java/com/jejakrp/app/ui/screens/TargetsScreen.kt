@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -27,6 +26,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -41,7 +41,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,27 +52,35 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jejakrp.app.data.model.AccountWallet
 import com.jejakrp.app.data.model.SavingsTarget
+import com.jejakrp.app.data.model.calculateRefundableByWallet
 import com.jejakrp.app.ui.components.JejakRpButton
 import com.jejakrp.app.ui.components.JejakRpCard
 import com.jejakrp.app.ui.components.JejakRpChip
 import com.jejakrp.app.ui.components.JejakRpTextField
 import com.jejakrp.app.ui.components.JejakRpTopBar
+import com.jejakrp.app.ui.theme.ErrorCoral
 import com.jejakrp.app.ui.theme.ErrorRed
 import com.jejakrp.app.ui.theme.InkBlack
 import com.jejakrp.app.ui.theme.InkVariant
+import com.jejakrp.app.ui.theme.OnErrorCoral
 import com.jejakrp.app.ui.theme.OnPrimaryPinkDark
+import com.jejakrp.app.ui.theme.OutlineMuted
+import com.jejakrp.app.ui.theme.OutlineVariant
+import com.jejakrp.app.ui.theme.PastelButter
 import com.jejakrp.app.ui.theme.PrimaryPink
 import com.jejakrp.app.ui.theme.PrimaryPinkLight
 import com.jejakrp.app.ui.theme.PrimaryPlum
 import com.jejakrp.app.ui.theme.SecondarySky
+import com.jejakrp.app.ui.theme.SecondarySkyLight
 import com.jejakrp.app.ui.theme.SecondaryTeal
 import com.jejakrp.app.ui.theme.SurfaceContainer
 import com.jejakrp.app.ui.theme.SurfaceCream
+import com.jejakrp.app.ui.theme.SurfaceLow
 import com.jejakrp.app.ui.theme.SurfaceWhite
 import com.jejakrp.app.ui.util.DateTimeUtils
 import com.jejakrp.app.ui.util.ThousandSeparatorTransformation
 import com.jejakrp.app.ui.util.formatRupiah
-import java.util.Calendar
+import kotlin.math.roundToInt
 
 private val targetEmojiOptions = listOf("🎯", "📱", "✈️", "🏍️", "🏠", "🎓", "💍", "🚨", "💻", "✨")
 
@@ -86,6 +93,7 @@ fun TargetsScreen(
     onAddContribution: (targetId: String, amount: Long, sourceWalletName: String?) -> Unit,
     onCreateTarget: (SavingsTarget) -> Unit,
     onEditTarget: (SavingsTarget) -> Unit,
+    onWithdrawFromTarget: (targetId: String, amount: Long, destinationWalletName: String?, note: String) -> Unit = { _, _, _, _ -> },
     onDeleteTarget: (String) -> Unit,
     onShowMessage: (String) -> Unit
 ) {
@@ -93,6 +101,7 @@ fun TargetsScreen(
     var editingTarget by remember { mutableStateOf<SavingsTarget?>(null) }
     var deletingTarget by remember { mutableStateOf<SavingsTarget?>(null) }
     var showNewTargetDialog by remember { mutableStateOf(false) }
+    var expandedHistoryTargetIds by remember { mutableStateOf(setOf<String>()) }
 
     val totalSaved = targets.sumOf { it.currentAmount }
     val totalGoal = targets.sumOf { it.targetAmount }
@@ -194,7 +203,7 @@ fun TargetsScreen(
                 val progress = if (target.targetAmount > 0) {
                     (target.currentAmount.toFloat() / target.targetAmount).coerceIn(0f, 1f)
                 } else 0f
-                val percent = (progress * 100).toInt()
+                val percent = (progress * 100f).roundToInt()
 
                 JejakRpCard(
                     modifier = Modifier.fillMaxWidth(),
@@ -211,22 +220,14 @@ fun TargetsScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Box(modifier = Modifier.padding(end = 2.dp, bottom = 2.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .offset(x = 2.dp, y = 2.dp)
-                                        .background(InkBlack, CircleShape)
-                                )
-                                Surface(
-                                    modifier = Modifier.size(42.dp),
-                                    shape = CircleShape,
-                                    color = target.accentColor,
-                                    border = BorderStroke(1.5.dp, InkBlack)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(text = target.emoji, fontSize = 19.sp)
-                                    }
+                            Surface(
+                                modifier = Modifier.size(42.dp),
+                                shape = CircleShape,
+                                color = target.accentColor,
+                                border = BorderStroke(1.dp, OutlineVariant)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(text = target.emoji, fontSize = 19.sp)
                                 }
                             }
                             Column {
@@ -244,17 +245,9 @@ fun TargetsScreen(
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            JejakRpChip(
-                                label = "+ Nabung",
-                                selected = true,
-                                onClick = { depositTarget = target },
-                                selectedColor = PrimaryPinkLight,
-                                selectedTextColor = OnPrimaryPinkDark,
-                                shadowOffset = 2.dp
-                            )
                             IconButton(
                                 onClick = { editingTarget = target },
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(34.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Edit,
@@ -265,7 +258,7 @@ fun TargetsScreen(
                             }
                             IconButton(
                                 onClick = { deletingTarget = target },
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(34.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.DeleteOutline,
@@ -303,7 +296,7 @@ fun TargetsScreen(
                             .height(14.dp),
                         shape = RoundedCornerShape(50),
                         color = SurfaceContainer,
-                        border = BorderStroke(1.5.dp, InkBlack)
+                        border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.8f))
                     ) {
                         Box(modifier = Modifier.fillMaxWidth()) {
                             Box(
@@ -314,25 +307,161 @@ fun TargetsScreen(
                             )
                         }
                     }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    if (target.currentAmount >= target.targetAmount) {
+                        JejakRpChip(
+                            label = "🎉 Target Tercapai!",
+                            selected = true,
+                            selectedColor = SecondarySkyLight,
+                            selectedTextColor = InkBlack,
+                            shadowOffset = 2.dp
+                        )
+                    } else {
+                        JejakRpButton(
+                            text = "Nabung Sekarang",
+                            onClick = { depositTarget = target },
+                            modifier = Modifier.fillMaxWidth(),
+                            containerColor = PrimaryPinkLight,
+                            contentColor = OnPrimaryPinkDark,
+                            shadowOffset = 2.5.dp,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.Add,
+                                    contentDescription = null,
+                                    tint = OnPrimaryPinkDark,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    val sortedContributions = remember(target.contributions) {
+                        target.contributions.sortedByDescending { it.createdAtMillis }
+                    }
+                    val isHistoryExpanded = expandedHistoryTargetIds.contains(target.id)
+                    val visibleContributions = if (isHistoryExpanded) {
+                        sortedContributions
+                    } else {
+                        sortedContributions.take(3)
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.History,
+                                contentDescription = null,
+                                tint = InkVariant,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Riwayat Nabung (${sortedContributions.size})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = InkBlack
+                            )
+                        }
+                        if (sortedContributions.size > 3) {
+                            Text(
+                                text = if (isHistoryExpanded) "Tutup" else "Lihat semua (${sortedContributions.size})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = PrimaryPlum,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        expandedHistoryTargetIds = if (isHistoryExpanded) {
+                                            expandedHistoryTargetIds - target.id
+                                        } else {
+                                            expandedHistoryTargetIds + target.id
+                                        }
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    if (sortedContributions.isEmpty()) {
+                        Text(
+                            text = if (target.currentAmount > 0L) {
+                                "Setoran sebelumnya belum memiliki catatan tanggal & jam."
+                            } else {
+                                "Belum ada riwayat nabung."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = OutlineMuted
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            visibleContributions.forEach { entry ->
+                                val dateStr = DateTimeUtils.formatDateShort(entry.createdAtMillis)
+                                val timeStr = DateTimeUtils.formatTimeLabel(entry.createdAtMillis)
+                                val sourceStr = if (entry.isWithdrawal) {
+                                    val destLabel = if (!entry.sourceWalletName.isNullOrBlank()) {
+                                        "Ke ${entry.sourceWalletName} • Ambil Tabungan"
+                                    } else {
+                                        "Ambil uang tabungan"
+                                    }
+                                    if (entry.note.isNotBlank()) "$destLabel (${entry.note})" else destLabel
+                                } else {
+                                    if (!entry.sourceWalletName.isNullOrBlank()) {
+                                        "Dari ${entry.sourceWalletName} • Pemindahan Saldo"
+                                    } else {
+                                        "Catat progres saja"
+                                    }
+                                }
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = SurfaceLow,
+                                    border = BorderStroke(1.dp, InkBlack.copy(alpha = 0.2f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = "$dateStr • $timeStr",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = InkBlack
+                                            )
+                                            Text(
+                                                text = sourceStr,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = InkVariant
+                                            )
+                                        }
+                                        Text(
+                                            text = if (entry.isWithdrawal) "-${formatRupiah(entry.amount)}" else "+${formatRupiah(entry.amount)}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (entry.isWithdrawal) ErrorRed else SecondaryTeal
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
             item {
-                JejakRpButton(
-                    text = "Tambah Target Tabungan",
-                    onClick = { showNewTargetDialog = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = PrimaryPlum,
-                    contentColor = SurfaceWhite,
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Outlined.Add,
-                            contentDescription = null,
-                            tint = SurfaceWhite,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                )
                 Spacer(modifier = Modifier.height(12.dp))
             }
         }
@@ -340,8 +469,9 @@ fun TargetsScreen(
 
     // Dialog Tambah Setoran
     depositTarget?.let { target ->
-        var amountInput by remember { mutableStateOf("250000") }
-        var selectedSourceWallet by remember { mutableStateOf<AccountWallet?>(null) }
+        val remainingNeeded = (target.targetAmount - target.currentAmount).coerceAtLeast(0L)
+        var amountInput by remember(target.id) { mutableStateOf("") }
+        var selectedSourceWallet by remember(target.id) { mutableStateOf<AccountWallet?>(null) }
         AlertDialog(
             onDismissRequest = { depositTarget = null },
             containerColor = SurfaceWhite,
@@ -351,20 +481,27 @@ fun TargetsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Masukkan nominal setoran tambahan:",
+                        text = "Sisa kebutuhan target: ${formatRupiah(remainingNeeded)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = InkVariant
                     )
                     JejakRpTextField(
                         value = amountInput,
                         onValueChange = { txt -> amountInput = txt.filter { it.isDigit() }.take(11) },
-                        placeholder = "Contoh: 250.000",
+                        placeholder = "0",
+                        leadingIcon = {
+                            Text(
+                                text = "Rp.",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = InkBlack
+                            )
+                        },
                         visualTransformation = ThousandSeparatorTransformation,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
                     if (wallets.isNotEmpty()) {
                         Text(
-                            text = "Sumber Dana (Opsional):",
+                            text = "Sumber Dana (Opsional — memotong saldo & tercatat di riwayat):",
                             style = MaterialTheme.typography.labelSmall,
                             color = InkVariant
                         )
@@ -409,12 +546,20 @@ fun TargetsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     val value = amountInput.toLongOrNull() ?: 0L
-                    if (value > 0L) {
-                        onAddContribution(target.id, value, selectedSourceWallet?.name)
-                        onShowMessage("Berhasil menabung ${formatRupiah(value)} ke ${target.title}!")
-                        depositTarget = null
-                    } else {
-                        onShowMessage("Nominal harus lebih dari 0.")
+                    val sourceWallet = selectedSourceWallet
+                    when {
+                        value <= 0L -> onShowMessage("Nominal harus lebih dari 0.")
+                        value > remainingNeeded -> {
+                            onShowMessage("Nominal melebihi sisa kebutuhan target (${formatRupiah(remainingNeeded)}).")
+                        }
+                        sourceWallet != null && value > sourceWallet.balance -> {
+                            onShowMessage("Saldo kantong \"${sourceWallet.name}\" (${formatRupiah(sourceWallet.balance)}) tidak mencukupi.")
+                        }
+                        else -> {
+                            onAddContribution(target.id, value, sourceWallet?.name)
+                            onShowMessage("Berhasil menabung ${formatRupiah(value)} ke ${target.title}!")
+                            depositTarget = null
+                        }
                     }
                 }) {
                     Text("Simpan", color = PrimaryPlum)
@@ -430,13 +575,10 @@ fun TargetsScreen(
 
     // Dialog Buat Target Baru
     if (showNewTargetDialog) {
-        val defaultDeadlineMillis = remember {
-            Calendar.getInstance().apply { add(Calendar.MONTH, 6) }.timeInMillis
-        }
         var titleInput by remember { mutableStateOf("") }
-        var goalInput by remember { mutableStateOf("5000000") }
+        var goalInput by remember { mutableStateOf("") }
         var selectedEmoji by remember { mutableStateOf(targetEmojiOptions.first()) }
-        var deadlineMillis by remember { mutableLongStateOf(defaultDeadlineMillis) }
+        var deadlineMillis by remember { mutableStateOf<Long?>(null) }
         var showCreateDatePicker by remember { mutableStateOf(false) }
 
         AlertDialog(
@@ -455,7 +597,14 @@ fun TargetsScreen(
                     JejakRpTextField(
                         value = goalInput,
                         onValueChange = { txt -> goalInput = txt.filter { it.isDigit() }.take(11) },
-                        placeholder = "Nominal target (Rp)",
+                        placeholder = "0",
+                        leadingIcon = {
+                            Text(
+                                text = "Rp.",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = InkBlack
+                            )
+                        },
                         visualTransformation = ThousandSeparatorTransformation,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
@@ -474,7 +623,11 @@ fun TargetsScreen(
                         ) {
                             Column {
                                 Text("Batas Waktu Target", style = MaterialTheme.typography.labelSmall, color = InkVariant)
-                                Text(DateTimeUtils.formatDateShort(deadlineMillis), style = MaterialTheme.typography.labelLarge, color = InkBlack)
+                                Text(
+                                    text = deadlineMillis?.let { DateTimeUtils.formatDateShort(it) } ?: "Pilih batas waktu",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (deadlineMillis == null) OutlineMuted else InkBlack
+                                )
                             }
                             Icon(
                                 imageVector = Icons.Outlined.CalendarToday,
@@ -495,11 +648,14 @@ fun TargetsScreen(
                                 Surface(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(10.dp))
                                         .clickable { selectedEmoji = emoji },
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RoundedCornerShape(10.dp),
                                     color = if (chosen) PrimaryPinkLight else SurfaceCream,
-                                    border = BorderStroke(if (chosen) 2.dp else 1.dp, InkBlack)
+                                    border = BorderStroke(
+                                        width = if (chosen) 1.5.dp else 1.dp,
+                                        color = if (chosen) PrimaryPlum else OutlineVariant
+                                    )
                                 ) {
                                     Box(
                                         modifier = Modifier.padding(vertical = 5.dp),
@@ -516,8 +672,11 @@ fun TargetsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     val goalVal = goalInput.toLongOrNull() ?: 0L
+                    val chosenDeadline = deadlineMillis
                     if (titleInput.isBlank() || goalVal <= 0L) {
                         onShowMessage("Isi nama target dan nominal yang valid.")
+                    } else if (chosenDeadline == null) {
+                        onShowMessage("Pilih batas waktu target terlebih dahulu.")
                     } else {
                         onCreateTarget(
                             SavingsTarget(
@@ -526,7 +685,7 @@ fun TargetsScreen(
                                 emoji = selectedEmoji,
                                 currentAmount = 0L,
                                 targetAmount = goalVal,
-                                deadlineLabel = DateTimeUtils.formatDateShort(deadlineMillis),
+                                deadlineLabel = DateTimeUtils.formatDateShort(chosenDeadline),
                                 accentColor = SecondarySky
                             )
                         )
@@ -550,7 +709,9 @@ fun TargetsScreen(
                 onDismissRequest = { showCreateDatePicker = false },
                 confirmButton = {
                     TextButton(onClick = {
-                        datePickerState.selectedDateMillis?.let { deadlineMillis = it }
+                        datePickerState.selectedDateMillis?.let {
+                            deadlineMillis = DateTimeUtils.combineDateWithTime(it)
+                        }
                         showCreateDatePicker = false
                     }) {
                         Text("Pilih", color = PrimaryPlum)
@@ -574,6 +735,7 @@ fun TargetsScreen(
         var selectedEmoji by remember(target.id) { mutableStateOf(target.emoji) }
         var deadlineInput by remember(target.id) { mutableStateOf(target.deadlineLabel) }
         var showEditDatePicker by remember(target.id) { mutableStateOf(false) }
+        var showWithdrawDialog by remember(target.id) { mutableStateOf(false) }
 
         AlertDialog(
             onDismissRequest = { editingTarget = null },
@@ -591,7 +753,14 @@ fun TargetsScreen(
                     JejakRpTextField(
                         value = goalInput,
                         onValueChange = { txt -> goalInput = txt.filter { it.isDigit() }.take(11) },
-                        placeholder = "Nominal target (Rp)",
+                        placeholder = "0",
+                        leadingIcon = {
+                            Text(
+                                text = "Rp.",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = InkBlack
+                            )
+                        },
                         visualTransformation = ThousandSeparatorTransformation,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
@@ -631,11 +800,14 @@ fun TargetsScreen(
                                 Surface(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(10.dp))
                                         .clickable { selectedEmoji = emoji },
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RoundedCornerShape(10.dp),
                                     color = if (chosen) PrimaryPinkLight else SurfaceCream,
-                                    border = BorderStroke(if (chosen) 2.dp else 1.dp, InkBlack)
+                                    border = BorderStroke(
+                                        width = if (chosen) 1.5.dp else 1.dp,
+                                        color = if (chosen) PrimaryPlum else OutlineVariant
+                                    )
                                 ) {
                                     Box(
                                         modifier = Modifier.padding(vertical = 5.dp),
@@ -647,6 +819,38 @@ fun TargetsScreen(
                             }
                         }
                     }
+
+                    JejakRpCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = if (target.currentAmount > 0L) ErrorCoral else SurfaceCream,
+                        shadowOffset = 2.dp,
+                        cornerRadius = 12.dp,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        onClick = {
+                            if (target.currentAmount <= 0L) {
+                                onShowMessage("Belum ada dana tabungan yang bisa diambil.")
+                            } else {
+                                showWithdrawDialog = true
+                            }
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "💸 Ambil Uang Tabungan",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (target.currentAmount > 0L) OnErrorCoral else InkVariant
+                            )
+                            Text(
+                                text = formatRupiah(target.currentAmount),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkVariant
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -654,6 +858,8 @@ fun TargetsScreen(
                     val goalVal = goalInput.toLongOrNull() ?: 0L
                     if (titleInput.isBlank() || goalVal <= 0L) {
                         onShowMessage("Isi nama target dan nominal yang valid.")
+                    } else if (goalVal < target.currentAmount) {
+                        onShowMessage("Nominal target tidak boleh kurang dari dana terkumpul (${formatRupiah(target.currentAmount)}).")
                     } else {
                         onEditTarget(
                             target.copy(
@@ -684,7 +890,7 @@ fun TargetsScreen(
                 confirmButton = {
                     TextButton(onClick = {
                         datePickerState.selectedDateMillis?.let {
-                            deadlineInput = DateTimeUtils.formatDateShort(it)
+                            deadlineInput = DateTimeUtils.formatDateShort(DateTimeUtils.combineDateWithTime(it))
                         }
                         showEditDatePicker = false
                     }) {
@@ -700,10 +906,158 @@ fun TargetsScreen(
                 DatePicker(state = datePickerState)
             }
         }
+
+        if (showWithdrawDialog) {
+            var withdrawAmountInput by remember(target.id) { mutableStateOf("") }
+            var withdrawNoteInput by remember(target.id) { mutableStateOf("") }
+            var selectedDestinationWallet by remember(target.id) { mutableStateOf<AccountWallet?>(null) }
+
+            AlertDialog(
+                onDismissRequest = { showWithdrawDialog = false },
+                containerColor = SurfaceWhite,
+                title = {
+                    Text(
+                        text = "Ambil Uang Tabungan 💸",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = InkBlack
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Dana tersimpan: ${formatRupiah(target.currentAmount)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InkVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { withdrawAmountInput = target.currentAmount.toString() },
+                                shape = RoundedCornerShape(50),
+                                color = PastelButter,
+                                border = BorderStroke(1.dp, OutlineVariant)
+                            ) {
+                                Text(
+                                    text = "Semua",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InkBlack,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
+                        JejakRpTextField(
+                            value = withdrawAmountInput,
+                            onValueChange = { txt -> withdrawAmountInput = txt.filter { it.isDigit() }.take(11) },
+                            placeholder = "0",
+                            leadingIcon = {
+                                Text(
+                                    text = "Rp.",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = InkBlack
+                                )
+                            },
+                            visualTransformation = ThousandSeparatorTransformation,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        )
+
+                        JejakRpTextField(
+                            value = withdrawNoteInput,
+                            onValueChange = { withdrawNoteInput = it },
+                            placeholder = "Keperluan (opsional, mis. Keperluan mendadak)"
+                        )
+
+                        if (wallets.isNotEmpty()) {
+                            Text(
+                                text = "Tujuan Dana (Opsional):",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkVariant
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                JejakRpCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    containerColor = if (selectedDestinationWallet == null) PrimaryPinkLight else SurfaceWhite,
+                                    shadowOffset = 1.5.dp,
+                                    cornerRadius = 10.dp,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    onClick = { selectedDestinationWallet = null }
+                                ) {
+                                    Text(
+                                        text = "Langsung terpakai (kurangi progres saja)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = InkBlack
+                                    )
+                                }
+                                wallets.forEach { wallet ->
+                                    val isSelected = selectedDestinationWallet?.id == wallet.id
+                                    JejakRpCard(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        containerColor = if (isSelected) PrimaryPinkLight else SurfaceWhite,
+                                        shadowOffset = 1.5.dp,
+                                        cornerRadius = 10.dp,
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                        onClick = { selectedDestinationWallet = wallet }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text("Masukkan ke ${wallet.name}", style = MaterialTheme.typography.labelSmall, color = InkBlack)
+                                            Text(formatRupiah(wallet.balance), style = MaterialTheme.typography.labelSmall, color = InkVariant)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val value = withdrawAmountInput.toLongOrNull() ?: 0L
+                        when {
+                            value <= 0L -> onShowMessage("Nominal harus lebih dari Rp 0.")
+                            value > target.currentAmount -> {
+                                onShowMessage("Nominal melebihi dana tersimpan (${formatRupiah(target.currentAmount)}).")
+                            }
+                            else -> {
+                                val destName = selectedDestinationWallet?.name
+                                onWithdrawFromTarget(target.id, value, destName, withdrawNoteInput)
+                                onShowMessage(
+                                    if (!destName.isNullOrBlank()) {
+                                        "Berhasil mengambil ${formatRupiah(value)} dari ${target.title} ke $destName."
+                                    } else {
+                                        "Berhasil mengambil ${formatRupiah(value)} dari ${target.title}."
+                                    }
+                                )
+                                showWithdrawDialog = false
+                                editingTarget = null
+                            }
+                        }
+                    }) {
+                        Text("Ambil Dana", color = ErrorRed)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showWithdrawDialog = false }) {
+                        Text("Batal", color = InkVariant)
+                    }
+                }
+            )
+        }
     }
 
     // Dialog Hapus Target
     deletingTarget?.let { target ->
+        val refundableFromWallets = calculateRefundableByWallet(
+            target = target,
+            existingWalletNames = wallets.map { it.name }.toSet()
+        ).values.sum()
         AlertDialog(
             onDismissRequest = { deletingTarget = null },
             containerColor = SurfaceWhite,
@@ -712,7 +1066,11 @@ fun TargetsScreen(
             },
             text = {
                 Text(
-                    text = "Target \"${target.title}\" akan dihapus dari daftar impianmu.",
+                    text = if (refundableFromWallets > 0L) {
+                        "Target \"${target.title}\" akan dihapus dan dana dari kantong sebesar ${formatRupiah(refundableFromWallets)} akan dikembalikan ke kantong asal."
+                    } else {
+                        "Target \"${target.title}\" akan dihapus dari daftar impianmu."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = InkVariant
                 )

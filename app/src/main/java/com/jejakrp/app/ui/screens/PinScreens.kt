@@ -1,7 +1,6 @@
 package com.jejakrp.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -42,14 +40,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.jejakrp.app.R
 import com.jejakrp.app.data.auth.AuthLogic
 import com.jejakrp.app.data.auth.PinCheckResult
 import com.jejakrp.app.data.auth.rememberFingerprintUnlockLauncher
@@ -57,10 +51,9 @@ import kotlinx.coroutines.delay
 import com.jejakrp.app.ui.components.JejakRpCard
 import com.jejakrp.app.ui.components.JejakRpOutlinedButton
 import com.jejakrp.app.ui.components.JejakRpTopBar
-import com.jejakrp.app.ui.theme.ErrorCoral
-import com.jejakrp.app.ui.theme.ErrorRed
 import com.jejakrp.app.ui.theme.InkBlack
 import com.jejakrp.app.ui.theme.InkVariant
+import com.jejakrp.app.ui.theme.OutlineVariant
 import com.jejakrp.app.ui.theme.PastelButter
 import com.jejakrp.app.ui.theme.PastelLavender
 import com.jejakrp.app.ui.theme.PastelMint
@@ -110,6 +103,8 @@ fun PinLockScreen(
         errorMessage
     }
 
+    val cleanName = userName.trim().ifBlank { "Kamu" }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -117,78 +112,58 @@ fun PinLockScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .padding(horizontal = 28.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            JejakRpCard(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = PrimaryPinkLight.copy(alpha = 0.85f),
-                shadowOffset = 4.dp,
-                cornerRadius = 20.dp,
-                contentPadding = PaddingValues(16.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Surface(
-                        modifier = Modifier.size(48.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(2.dp, InkBlack)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.logo_jejakrp),
-                            contentDescription = "Logo JejakRp",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "JejakRp Terkunci 🔒",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = InkBlack
-                        )
-                        Text(
-                            text = if (fingerprintAvailable) {
-                                "Halo, $userName! Masukkan 6 digit PIN aplikasi atau gunakan sidik jari."
-                            } else {
-                                "Halo, $userName! Masukkan 6 digit PIN aplikasi."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkVariant
-                        )
-                    }
-                }
-            }
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = "JejakRp.",
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.5).sp
+                ),
+                color = PrimaryPlum,
+                textAlign = TextAlign.Center
+            )
 
             Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = if (fingerprintAvailable) {
+                    "Halo, $cleanName! Masukkan PIN atau sidik jari :)"
+                } else {
+                    "Halo, $cleanName! Masukkan PIN untuk buka :)"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = InkVariant,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            AuthCoinHero(
+                coverEyes = pin.isNotEmpty(),
+                showBubble = pin.isEmpty(),
+                bubbleText = "Hai!"
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
 
             PinDotsRow(filledCount = pin.length)
 
             if (displayError != null) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = ErrorCoral,
-                    border = BorderStroke(1.5.dp, InkBlack)
-                ) {
-                    Text(
-                        text = displayError,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = ErrorRed,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                    )
-                }
+                Spacer(modifier = Modifier.height(12.dp))
+                AuthErrorBanner(message = displayError)
             }
         }
+
+        Spacer(modifier = Modifier.height(16.dp))
 
         PinNumericKeypad(
             showFingerprintButton = fingerprintAvailable,
@@ -230,20 +205,28 @@ fun PinLockScreen(
             }
         )
 
-        Text(
-            text = if (fingerprintAvailable) {
-                "Lupa PIN? Gunakan sidik jari di atas, atau keluar & masuk ulang pakai Email"
-            } else {
-                "Lupa PIN? Keluar & masuk ulang pakai Email"
-            },
-            style = MaterialTheme.typography.labelMedium.copy(textDecoration = TextDecoration.Underline),
-            color = PrimaryPlum,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable { onForgotPinLogout() }
-                .padding(horizontal = 8.dp, vertical = 6.dp)
-        )
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(vertical = 4.dp)
+        ) {
+            Text(
+                text = "Lupa PIN? ",
+                style = MaterialTheme.typography.bodySmall,
+                color = InkVariant
+            )
+            Text(
+                text = "Keluar & masuk pakai Email",
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                color = PrimaryPlum,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onForgotPinLogout() }
+                    .padding(horizontal = 4.dp, vertical = 4.dp)
+            )
+        }
     }
 }
 
@@ -296,7 +279,7 @@ fun PinSetupScreen(
                 .padding(innerPadding)
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 10.dp),
+                .padding(horizontal = 24.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -310,11 +293,11 @@ fun PinSetupScreen(
                     containerColor = when {
                         !oldPinVerified -> PrimaryPinkLight
                         isConfirmStep -> PastelButter
-                        else -> SecondarySky.copy(alpha = 0.55f)
+                        else -> SecondarySky.copy(alpha = 0.45f)
                     },
-                    shadowOffset = 4.dp,
-                    cornerRadius = 18.dp,
-                    contentPadding = PaddingValues(14.dp)
+                    borderColor = OutlineVariant,
+                    cornerRadius = 20.dp,
+                    contentPadding = PaddingValues(16.dp)
                 ) {
                     Text(
                         text = when {
@@ -323,7 +306,7 @@ fun PinSetupScreen(
                             else -> if (isUpdateMode) "1. Buat 6 Digit PIN Baru 🔐" else "1. Buat 6 Digit PIN Aplikasi 🔐"
                         },
                         style = MaterialTheme.typography.titleMedium,
-                        color = InkBlack
+                        color = PrimaryPlum
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -340,20 +323,7 @@ fun PinSetupScreen(
                 PinDotsRow(filledCount = currentInput.length)
 
                 if (displayError != null) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = ErrorCoral,
-                        border = BorderStroke(1.5.dp, InkBlack)
-                    ) {
-                        Text(
-                            text = displayError,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ErrorRed,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
-                    }
+                    AuthErrorBanner(message = displayError)
                 }
             }
 
@@ -444,23 +414,26 @@ private fun PinDotsRow(filledCount: Int) {
         )
     }
     Row(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         for (i in 0 until 6) {
             val filled = i < filledCount
             Surface(
-                modifier = Modifier.size(38.dp),
-                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.size(34.dp),
+                shape = CircleShape,
                 color = if (filled) dotColors[i % dotColors.size] else SurfaceWhite,
-                border = BorderStroke(2.dp, InkBlack)
+                border = BorderStroke(
+                    width = 1.5.dp,
+                    color = if (filled) PrimaryPlum else PrimaryPlum.copy(alpha = 0.28f)
+                )
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     if (filled) {
                         Box(
                             modifier = Modifier
-                                .size(12.dp)
-                                .background(InkBlack, CircleShape)
+                                .size(10.dp)
+                                .background(PrimaryPlum, CircleShape)
                         )
                     }
                 }
@@ -520,7 +493,7 @@ private fun PinNumericKeypad(
                     Icon(
                         imageVector = Icons.Outlined.Fingerprint,
                         contentDescription = "Buka Pakai Sidik Jari",
-                        tint = InkBlack,
+                        tint = PrimaryPlum,
                         modifier = Modifier.size(26.dp)
                     )
                 }
@@ -545,7 +518,7 @@ private fun PinNumericKeypad(
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.Backspace,
                     contentDescription = "Hapus",
-                    tint = if (digitsEnabled) InkBlack else InkBlack.copy(alpha = 0.4f),
+                    tint = if (digitsEnabled) PrimaryPlum else PrimaryPlum.copy(alpha = 0.4f),
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -561,35 +534,26 @@ private fun PinKeyButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(16.dp)
-    Box(
+    val shape = RoundedCornerShape(20.dp)
+    Surface(
         modifier = modifier
-            .height(58.dp)
-            .padding(end = 3.dp, bottom = 3.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .offset(x = 3.dp, y = 3.dp)
-                .background(if (enabled) InkBlack else InkBlack.copy(alpha = 0.35f), shape)
+            .height(54.dp)
+            .clip(shape)
+            .clickable(enabled = enabled, onClick = onClick),
+        shape = shape,
+        color = if (enabled) containerColor else containerColor.copy(alpha = 0.6f),
+        border = BorderStroke(
+            width = 1.2.dp,
+            color = if (enabled) PrimaryPlum.copy(alpha = 0.22f) else PrimaryPlum.copy(alpha = 0.1f)
         )
-        Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(shape)
-                .clickable(enabled = enabled, onClick = onClick),
-            shape = shape,
-            color = if (enabled) containerColor else containerColor.copy(alpha = 0.6f),
-            border = BorderStroke(2.dp, if (enabled) InkBlack else InkBlack.copy(alpha = 0.45f))
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(
-                    text = label,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (enabled) InkBlack else InkBlack.copy(alpha = 0.4f)
-                )
-            }
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                fontSize = 21.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (enabled) PrimaryPlum else PrimaryPlum.copy(alpha = 0.4f)
+            )
         }
     }
 }
@@ -602,30 +566,21 @@ private fun PinIconKeyButton(
     onClick: () -> Unit,
     content: @Composable () -> Unit
 ) {
-    val shape = RoundedCornerShape(16.dp)
-    Box(
+    val shape = RoundedCornerShape(20.dp)
+    Surface(
         modifier = modifier
-            .height(58.dp)
-            .padding(end = 3.dp, bottom = 3.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .offset(x = 3.dp, y = 3.dp)
-                .background(if (enabled) InkBlack else InkBlack.copy(alpha = 0.35f), shape)
+            .height(54.dp)
+            .clip(shape)
+            .clickable(enabled = enabled, onClick = onClick),
+        shape = shape,
+        color = if (enabled) containerColor.copy(alpha = 0.78f) else containerColor.copy(alpha = 0.4f),
+        border = BorderStroke(
+            width = 1.2.dp,
+            color = if (enabled) PrimaryPlum.copy(alpha = 0.22f) else PrimaryPlum.copy(alpha = 0.1f)
         )
-        Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(shape)
-                .clickable(enabled = enabled, onClick = onClick),
-            shape = shape,
-            color = if (enabled) containerColor else containerColor.copy(alpha = 0.6f),
-            border = BorderStroke(2.dp, if (enabled) InkBlack else InkBlack.copy(alpha = 0.45f))
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                content()
-            }
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            content()
         }
     }
 }

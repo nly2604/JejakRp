@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -73,14 +72,13 @@ import com.jejakrp.app.ui.components.JejakRpChip
 import com.jejakrp.app.ui.components.JejakRpTextField
 import com.jejakrp.app.ui.components.JejakRpTopBar
 import com.jejakrp.app.ui.components.SegmentedTabs
-import com.jejakrp.app.ui.theme.ErrorCoral
-import com.jejakrp.app.ui.theme.ErrorRed
 import com.jejakrp.app.ui.theme.InkBlack
 import com.jejakrp.app.ui.theme.InkVariant
 import com.jejakrp.app.ui.theme.OnPrimaryPinkDark
 import com.jejakrp.app.ui.theme.OnSecondarySky
 import com.jejakrp.app.ui.theme.OnSecondarySkyDark
 import com.jejakrp.app.ui.theme.OutlineMuted
+import com.jejakrp.app.ui.theme.OutlineVariant
 import com.jejakrp.app.ui.theme.PastelButter
 import com.jejakrp.app.ui.theme.PastelLavender
 import com.jejakrp.app.ui.theme.PastelMint
@@ -105,6 +103,7 @@ fun AddTransactionScreen(
     editingTransaction: Transaction? = null,
     onBackClick: () -> Unit,
     onAddCustomCategory: (CustomCategory) -> Unit = {},
+    onCreateWallet: (AccountWallet) -> Unit = {},
     onSaveTransaction: (transaction: Transaction, destinationWalletName: String?, navigateBack: Boolean) -> Unit,
     onShowMessage: (String) -> Unit
 ) {
@@ -115,7 +114,11 @@ fun AddTransactionScreen(
     }
     var selectedWallet by remember {
         mutableStateOf(
-            wallets.find { it.name == editingTransaction?.walletName } ?: wallets.firstOrNull()
+            if (isEditMode) {
+                wallets.find { it.name == editingTransaction?.walletName }
+            } else {
+                wallets.firstOrNull()
+            }
         )
     }
     var selectedDateMillis by remember {
@@ -132,6 +135,7 @@ fun AddTransactionScreen(
     var sessionBatchCount by remember { mutableIntStateOf(0) }
 
     var showWalletDialog by remember { mutableStateOf(false) }
+    var showCreateWalletDialog by remember { mutableStateOf(wallets.isEmpty() && !isEditMode) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showAddCategoryDialog by remember { mutableStateOf(false) }
 
@@ -177,7 +181,54 @@ fun AddTransactionScreen(
             onShowMessage("Masukkan jumlah uang lebih dari Rp 0.")
             return null
         }
-        val walletName = selectedWallet?.name ?: "Dompet Harian"
+        val wallet = selectedWallet
+        if (wallet == null) {
+            onShowMessage("Buat atau pilih kantong terlebih dahulu sebelum mencatat transaksi.")
+            if (wallets.isEmpty()) {
+                showCreateWalletDialog = true
+            } else {
+                showWalletDialog = true
+            }
+            return null
+        }
+        if (editingTransaction != null) {
+            val oldWallet = wallets.find { it.name == editingTransaction.walletName }
+            if (oldWallet == null) {
+                if (wallet.name != editingTransaction.walletName ||
+                    amountValue != editingTransaction.amount ||
+                    selectedType != editingTransaction.type
+                ) {
+                    onShowMessage("Kantong asal \"${editingTransaction.walletName}\" sudah dihapus sehingga nominal/kantong tidak dapat diubah.")
+                    return null
+                }
+            } else {
+                val revertDelta = if (editingTransaction.type == TransactionType.INCOME) {
+                    -editingTransaction.amount
+                } else {
+                    editingTransaction.amount
+                }
+                val applyDelta = if (selectedType == TransactionType.INCOME) amountValue else -amountValue
+                if (wallet.id == oldWallet.id) {
+                    if (oldWallet.balance + revertDelta + applyDelta < 0L) {
+                        onShowMessage("Saldo kantong \"${oldWallet.name}\" tidak mencukupi untuk perubahan transaksi ini.")
+                        return null
+                    }
+                } else {
+                    if (oldWallet.balance + revertDelta < 0L) {
+                        onShowMessage("Tidak dapat memindahkan transaksi karena saldo di \"${oldWallet.name}\" sudah terpakai sebagian.")
+                        return null
+                    }
+                    if (wallet.balance + applyDelta < 0L) {
+                        onShowMessage("Saldo kantong \"${wallet.name}\" (${formatRupiah(wallet.balance)}) tidak mencukupi.")
+                        return null
+                    }
+                }
+            }
+        } else if (selectedType == TransactionType.EXPENSE && amountValue > wallet.balance) {
+            onShowMessage("Saldo kantong \"${wallet.name}\" (${formatRupiah(wallet.balance)}) tidak mencukupi.")
+            return null
+        }
+        val walletName = wallet.name
         val titleText = noteText.trim().ifEmpty { selectedCategory.name }
         val txMillis = selectedDateMillis
         return Transaction(
@@ -190,7 +241,7 @@ fun AddTransactionScreen(
             emoji = selectedCategory.emoji,
             walletName = walletName,
             dateGroup = DateTimeUtils.formatRelativeDateLabel(txMillis),
-            timeLabel = editingTransaction?.timeLabel ?: DateTimeUtils.formatTimeLabel(System.currentTimeMillis()),
+            timeLabel = editingTransaction?.timeLabel ?: DateTimeUtils.formatTimeLabel(txMillis),
             note = noteText.trim(),
             isVerified = false,
             createdAtMillis = txMillis
@@ -285,7 +336,7 @@ fun AddTransactionScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Langkah 1: Pilih Uang Keluar atau Uang Masuk
-            val types = TransactionType.entries
+            val types = listOf(TransactionType.EXPENSE, TransactionType.INCOME)
             SegmentedTabs(
                 options = listOf("💸 Uang Keluar", "💰 Uang Masuk"),
                 selectedIndex = types.indexOf(selectedType),
@@ -297,7 +348,7 @@ fun AddTransactionScreen(
                 shadowOffset = 3.dp
             )
 
-            // Langkah 2: Jumlah Uang (Langsung ketik atau klik nominal cepat)
+            // Langkah 2: Jumlah Uang
             JejakRpCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = SurfaceWhite,
@@ -319,7 +370,7 @@ fun AddTransactionScreen(
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = activeAccentLight,
-                        border = BorderStroke(1.5.dp, InkBlack)
+                        border = BorderStroke(1.dp, OutlineVariant)
                     ) {
                         Text(
                             text = if (isExpense) "💸 Pengeluaran" else "✨ Pemasukan",
@@ -335,9 +386,9 @@ fun AddTransactionScreen(
                 // Input angka langsung saat diketuk
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = activeAccentLight.copy(alpha = 0.55f),
-                    border = BorderStroke(2.dp, InkBlack)
+                    shape = RoundedCornerShape(18.dp),
+                    color = activeAccentLight.copy(alpha = 0.45f),
+                    border = BorderStroke(1.2.dp, PrimaryPlum.copy(alpha = 0.3f))
                 ) {
                     Row(
                         modifier = Modifier
@@ -347,9 +398,9 @@ fun AddTransactionScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = activeAccentColor,
-                            border = BorderStroke(1.5.dp, InkBlack)
+                            border = BorderStroke(1.dp, OutlineVariant)
                         ) {
                             Text(
                                 text = "Rp",
@@ -379,62 +430,6 @@ fun AddTransactionScreen(
                                 visualTransformation = ThousandSeparatorTransformation,
                                 cursorBrush = SolidColor(PrimaryPlum),
                                 modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Pilihan cepat nominal warna-warni pastel
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val presets = listOf(
-                        Triple(10_000L, "+10rb", PastelButter),
-                        Triple(25_000L, "+25rb", PastelMint),
-                        Triple(50_000L, "+50rb", SecondarySkyLight),
-                        Triple(100_000L, "+100rb", PrimaryPinkLight)
-                    )
-                    presets.forEach { (value, label, chipColor) ->
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(50))
-                                .clickable { amountValue += value },
-                            shape = RoundedCornerShape(50),
-                            color = chipColor,
-                            border = BorderStroke(1.5.dp, InkBlack)
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(vertical = 6.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = InkBlack
-                                )
-                            }
-                        }
-                    }
-                    Surface(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .clickable { amountValue = 0L },
-                        shape = RoundedCornerShape(50),
-                        color = ErrorCoral,
-                        border = BorderStroke(1.5.dp, InkBlack)
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Reset",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ErrorRed
                             )
                         }
                     }
@@ -528,7 +523,7 @@ fun AddTransactionScreen(
                                 modifier = Modifier.size(34.dp),
                                 shape = RoundedCornerShape(10.dp),
                                 color = PastelButter,
-                                border = BorderStroke(1.5.dp, InkBlack)
+                                border = BorderStroke(1.dp, OutlineVariant)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -558,7 +553,13 @@ fun AddTransactionScreen(
                         shadowOffset = 3.dp,
                         cornerRadius = 14.dp,
                         contentPadding = PaddingValues(12.dp),
-                        onClick = { showWalletDialog = true }
+                        onClick = {
+                            if (wallets.isEmpty()) {
+                                showCreateWalletDialog = true
+                            } else {
+                                showWalletDialog = true
+                            }
+                        }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -568,7 +569,7 @@ fun AddTransactionScreen(
                                 modifier = Modifier.size(34.dp),
                                 shape = RoundedCornerShape(10.dp),
                                 color = PastelMint,
-                                border = BorderStroke(1.5.dp, InkBlack)
+                                border = BorderStroke(1.dp, OutlineVariant)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -582,9 +583,9 @@ fun AddTransactionScreen(
                             Column {
                                 Text("Kantong", style = MaterialTheme.typography.labelSmall, color = OutlineMuted)
                                 Text(
-                                    text = selectedWallet?.name ?: "Dompet Harian",
+                                    text = selectedWallet?.name ?: "Buat Kantong Dulu",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = InkBlack,
+                                    color = if (selectedWallet == null) PrimaryPlum else InkBlack,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -609,7 +610,7 @@ fun AddTransactionScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (wallets.isEmpty()) {
                         Text(
-                            text = "Belum ada kantong tersimpan. Transaksi dicatat ke Dompet Harian.",
+                            text = "Belum ada kantong tersimpan. Buat kantong terlebih dahulu sebelum mencatat saldo atau transaksi.",
                             style = MaterialTheme.typography.bodySmall,
                             color = InkVariant
                         )
@@ -637,11 +638,142 @@ fun AddTransactionScreen(
                             }
                         }
                     }
+                    JejakRpCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = PastelButter,
+                        shadowOffset = 2.dp,
+                        cornerRadius = 12.dp,
+                        contentPadding = PaddingValues(12.dp),
+                        onClick = {
+                            showWalletDialog = false
+                            showCreateWalletDialog = true
+                        }
+                    ) {
+                        Text(
+                            text = "+ Buat Kantong Baru",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = InkBlack
+                        )
+                    }
                 }
             },
             confirmButton = {
                 TextButton(onClick = { showWalletDialog = false }) {
                     Text("Tutup", color = PrimaryPlum)
+                }
+            }
+        )
+    }
+
+    if (showCreateWalletDialog) {
+        var nameInput by remember { mutableStateOf("") }
+        var badgeInput by remember { mutableStateOf("💳") }
+        var colorIndex by remember { mutableIntStateOf(0) }
+        val selectedTheme = DummyFinanceData.walletColorOptions[colorIndex]
+
+        AlertDialog(
+            onDismissRequest = { showCreateWalletDialog = false },
+            containerColor = SurfaceWhite,
+            title = {
+                Text(
+                    text = if (wallets.isEmpty()) "Buat Kantong Terlebih Dahulu" else "Buat Kantong Baru",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = InkBlack
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (wallets.isEmpty()) {
+                            "Belum ada kantong tersimpan. Buat kantong pertamamu dulu agar saldo transaksi langsung tercatat ke kantong."
+                        } else {
+                            "Saldo kantong baru dimulai dari Rp 0 dan akan terisi dari transaksi yang kamu catat."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkVariant
+                    )
+                    JejakRpTextField(
+                        value = nameInput,
+                        onValueChange = { nameInput = it },
+                        placeholder = "Nama Kantong (mis. Dompet Harian, BCA)"
+                    )
+                    Text("Pilih Ikon Kantong:", style = MaterialTheme.typography.labelSmall, color = InkVariant)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        DummyFinanceData.walletIconPresets.forEach { emoji ->
+                            val selectedIcon = badgeInput == emoji
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { badgeInput = emoji },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (selectedIcon) PrimaryPinkLight else SurfaceCream,
+                                border = BorderStroke(
+                                    width = if (selectedIcon) 1.5.dp else 1.dp,
+                                    color = if (selectedIcon) PrimaryPlum else OutlineVariant
+                                )
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 5.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(emoji, fontSize = 15.sp)
+                                }
+                            }
+                        }
+                    }
+                    Text("Pilih Tema Warna:", style = MaterialTheme.typography.labelSmall, color = InkVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DummyFinanceData.walletColorOptions.forEachIndexed { idx, option ->
+                            Surface(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .clickable { colorIndex = idx },
+                                shape = CircleShape,
+                                color = option.second,
+                                border = BorderStroke(
+                                    width = if (colorIndex == idx) 2.dp else 1.dp,
+                                    color = if (colorIndex == idx) PrimaryPlum else OutlineVariant
+                                )
+                            ) {}
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val cleanName = nameInput.trim()
+                    if (cleanName.isEmpty()) {
+                        onShowMessage("Nama kantong tidak boleh kosong.")
+                    } else if (wallets.any { it.name.equals(cleanName, ignoreCase = true) }) {
+                        onShowMessage("Nama kantong \"$cleanName\" sudah ada.")
+                    } else {
+                        val newWallet = AccountWallet(
+                            id = "wallet-${System.currentTimeMillis()}",
+                            badgeText = badgeInput.ifBlank { "💳" },
+                            name = cleanName,
+                            typeLabel = "Kantong",
+                            balance = 0L,
+                            containerColor = selectedTheme.second,
+                            subtitleColor = selectedTheme.third,
+                            hasWaveDecoration = colorIndex == 0
+                        )
+                        onCreateWallet(newWallet)
+                        selectedWallet = newWallet
+                        showCreateWalletDialog = false
+                        onShowMessage("Kantong \"$cleanName\" berhasil dibuat.")
+                    }
+                }) {
+                    Text("Buat Kantong", color = PrimaryPlum)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateWalletDialog = false }) {
+                    Text("Batal", color = InkVariant)
                 }
             }
         )
@@ -655,8 +787,9 @@ fun AddTransactionScreen(
                 TextButton(onClick = {
                     val millis = datePickerState.selectedDateMillis
                     if (millis != null) {
-                        selectedDateMillis = millis
-                        dateLabel = DateTimeUtils.formatRelativeDateLabel(millis)
+                        val combined = DateTimeUtils.combineDateWithTime(millis)
+                        selectedDateMillis = combined
+                        dateLabel = DateTimeUtils.formatRelativeDateLabel(combined)
                     }
                     showDatePicker = false
                 }) {
@@ -709,7 +842,10 @@ fun AddTransactionScreen(
                                         .clickable { catEmoji = emoji },
                                     shape = RoundedCornerShape(10.dp),
                                     color = if (chosen) activeAccentColor else SurfaceCream,
-                                    border = BorderStroke(if (chosen) 2.dp else 1.dp, InkBlack)
+                                    border = BorderStroke(
+                                        width = if (chosen) 1.5.dp else 1.dp,
+                                        color = if (chosen) PrimaryPlum else OutlineVariant
+                                    )
                                 ) {
                                     Box(
                                         modifier = Modifier.padding(vertical = 6.dp),
@@ -772,7 +908,7 @@ private fun StepBadgeHeader(
             modifier = Modifier.size(24.dp),
             shape = CircleShape,
             color = badgeColor,
-            border = BorderStroke(1.5.dp, InkBlack)
+            border = BorderStroke(1.dp, OutlineVariant)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
@@ -819,39 +955,31 @@ private fun CategoryGrid(
                     val isSelected = category.id == selectedCategory.id
                     val globalIndex = rowIndex * 4 + colIndex
                     val tilePastel = pastelTiles[globalIndex % pastelTiles.size]
-                    val shape = RoundedCornerShape(16.dp)
-                    Box(
+                    val shape = RoundedCornerShape(18.dp)
+                    Surface(
                         modifier = Modifier
                             .weight(1f)
                             .aspectRatio(1f)
-                            .padding(end = 3.dp, bottom = 3.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .offset(x = 3.dp, y = 3.dp)
-                                .background(InkBlack, shape)
+                            .clip(shape)
+                            .clickable { onSelect(category) },
+                        shape = shape,
+                        color = if (isSelected) selectedColor else tilePastel,
+                        border = BorderStroke(
+                            width = if (isSelected) 1.8.dp else 1.dp,
+                            color = if (isSelected) PrimaryPlum else OutlineVariant.copy(alpha = 0.8f)
                         )
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(shape)
-                                .clickable { onSelect(category) },
-                            shape = shape,
-                            color = if (isSelected) selectedColor else tilePastel,
-                            border = BorderStroke(if (isSelected) 2.5.dp else 2.dp, InkBlack)
-                        ) {
-                            Box(modifier = Modifier.fillMaxSize()) {
-                                if (isSelected) {
-                                    Surface(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(5.dp)
-                                            .size(16.dp),
-                                        shape = CircleShape,
-                                        color = PastelButter,
-                                        border = BorderStroke(1.2.dp, InkBlack)
-                                    ) {
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            if (isSelected) {
+                                Surface(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(5.dp)
+                                        .size(16.dp),
+                                    shape = CircleShape,
+                                    color = PastelButter,
+                                    border = BorderStroke(1.dp, PrimaryPlum)
+                                ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
                                                 imageVector = Icons.Outlined.Check,
@@ -882,7 +1010,6 @@ private fun CategoryGrid(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                            }
                         }
                     }
                 }

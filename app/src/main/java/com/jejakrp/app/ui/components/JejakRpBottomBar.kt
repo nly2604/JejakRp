@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,7 +34,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.jejakrp.app.navigation.MainTab
-import com.jejakrp.app.ui.theme.InkBlack
 import com.jejakrp.app.ui.theme.InkVariant
 import com.jejakrp.app.ui.theme.OutlineVariant
 import com.jejakrp.app.ui.theme.PrimaryPink
@@ -107,35 +105,25 @@ fun JejakRpBottomBar(
             }
         }
 
-        // Tombol '+' Neo-Brutalist penuh di tengah bottomBar
-        Box(
+        // Tombol '+' lembut di tengah bottomBar
+        Surface(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(end = 3.dp, bottom = 3.dp)
+                .size(50.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onQuickAddClick),
+            shape = CircleShape,
+            color = PrimaryPink,
+            border = BorderStroke(1.5.dp, PrimaryPlum),
+            shadowElevation = 3.dp
         ) {
-            Box(
-                modifier = Modifier
-                    .size(50.dp)
-                    .offset(x = 3.dp, y = 3.dp)
-                    .background(InkBlack, CircleShape)
-            )
-            Surface(
-                modifier = Modifier
-                    .size(50.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onQuickAddClick),
-                shape = CircleShape,
-                color = PrimaryPink,
-                border = BorderStroke(2.dp, InkBlack)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Outlined.Add,
-                        contentDescription = "Tambah",
-                        tint = InkBlack,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Outlined.Add,
+                    contentDescription = "Tambah",
+                    tint = PrimaryPlum,
+                    modifier = Modifier.size(28.dp)
+                )
             }
         }
     }

@@ -32,8 +32,12 @@ import com.jejakrp.app.data.dummy.DummyFinanceData
 import com.jejakrp.app.data.model.AccountWallet
 import com.jejakrp.app.data.model.AppNotification
 import com.jejakrp.app.data.model.CustomCategory
+import com.jejakrp.app.data.model.TargetContribution
 import com.jejakrp.app.data.model.Transaction
+import com.jejakrp.app.data.model.TransactionEditBalanceResult
 import com.jejakrp.app.data.model.TransactionType
+import com.jejakrp.app.data.model.calculateRefundableByWallet
+import com.jejakrp.app.data.model.computeTransactionEditBalanceDeltas
 import com.jejakrp.app.data.notification.DailyReminderScheduler
 import com.jejakrp.app.data.storage.FinanceRepository
 import com.jejakrp.app.ui.util.DateTimeUtils
@@ -189,39 +193,101 @@ fun JejakRpNavHost() {
         financeRepository.saveBalancesAndBudget(currentUserEmail, dailyBudgetLimit, unassignedNetBalance)
     }
 
+    LaunchedEffect(currentUserEmail, wallets.size, unassignedNetBalance) {
+        if (currentUserEmail.isNotBlank() && unassignedNetBalance != 0L && wallets.isNotEmpty()) {
+            val targetIdx = wallets.indexOfFirst { it.name.equals("Dompet Harian", ignoreCase = true) }
+                .takeIf { it >= 0 } ?: 0
+            val receiver = wallets[targetIdx]
+            if (unassignedNetBalance > 0L) {
+                wallets[targetIdx] = receiver.copy(balance = receiver.balance + unassignedNetBalance)
+                for (i in transactions.indices) {
+                    if (transactions[i].walletName == "Dompet Harian") {
+                        transactions[i] = transactions[i].copy(walletName = receiver.name)
+                    }
+                }
+            }
+            unassignedNetBalance = 0L
+            persistTransactionsAndBalances()
+        }
+    }
+
+    fun walletBalanceForName(walletName: String): Long? {
+        val w = wallets.find { it.name == walletName }
+        return when {
+            w != null -> w.balance
+            walletName == "Dompet Harian" -> unassignedNetBalance
+            else -> null
+        }
+    }
+
     fun applyBalanceDelta(walletName: String, delta: Long) {
         val idx = wallets.indexOfFirst { it.name == walletName }
         if (idx >= 0) {
             val w = wallets[idx]
             wallets[idx] = w.copy(balance = (w.balance + delta).coerceAtLeast(0L))
-        } else {
-            unassignedNetBalance += delta
+        } else if (walletName == "Dompet Harian") {
+            unassignedNetBalance = (unassignedNetBalance + delta).coerceAtLeast(0L)
         }
     }
 
-    fun saveOrUpdateTransaction(tx: Transaction) {
+    fun saveOrUpdateTransaction(tx: Transaction): Boolean {
         val existingIdx = transactions.indexOfFirst { it.id == tx.id }
+        val prevTodaySpent = if (dailyBudgetLimit > 0L && tx.type == TransactionType.EXPENSE && DateTimeUtils.isToday(tx.createdAtMillis)) {
+            transactions
+                .filter { it.type == TransactionType.EXPENSE && DateTimeUtils.isToday(it.createdAtMillis) }
+                .sumOf { it.amount }
+        } else 0L
+
         if (existingIdx >= 0) {
             val oldTx = transactions[existingIdx]
-            when (oldTx.type) {
-                TransactionType.INCOME -> applyBalanceDelta(oldTx.walletName, -oldTx.amount)
-                TransactionType.EXPENSE -> applyBalanceDelta(oldTx.walletName, oldTx.amount)
+            val balanceMap = buildMap {
+                wallets.forEach { put(it.name, it.balance) }
+                if (!containsKey("Dompet Harian") && oldTx.walletName == "Dompet Harian") {
+                    put("Dompet Harian", unassignedNetBalance)
+                }
             }
-            transactions[existingIdx] = tx
+            when (val editResult = computeTransactionEditBalanceDeltas(oldTx, tx, balanceMap)) {
+                is TransactionEditBalanceResult.Invalid -> {
+                    showMessage(editResult.message)
+                    return false
+                }
+                is TransactionEditBalanceResult.Valid -> {
+                    transactions[existingIdx] = tx
+                    editResult.balanceDeltas.forEach { (walletName, delta) ->
+                        applyBalanceDelta(walletName, delta)
+                    }
+                }
+            }
         } else {
+            if (tx.type != TransactionType.INCOME && tx.walletName.isNotBlank()) {
+                val currentBal = walletBalanceForName(tx.walletName)
+                if (currentBal != null && currentBal - tx.amount < 0L) {
+                    showMessage("Saldo kantong \"${tx.walletName}\" tidak mencukupi.")
+                    return false
+                }
+            }
             transactions.add(0, tx)
+            when (tx.type) {
+                TransactionType.INCOME -> applyBalanceDelta(tx.walletName, tx.amount)
+                TransactionType.EXPENSE -> applyBalanceDelta(tx.walletName, -tx.amount)
+                TransactionType.TRANSFER -> {
+                    if (tx.walletName.isNotBlank()) {
+                        applyBalanceDelta(tx.walletName, -tx.amount)
+                    }
+                    if (!tx.destinationWalletName.isNullOrBlank()) {
+                        applyBalanceDelta(tx.destinationWalletName, tx.amount)
+                    }
+                }
+            }
         }
-        when (tx.type) {
-            TransactionType.INCOME -> applyBalanceDelta(tx.walletName, tx.amount)
-            TransactionType.EXPENSE -> applyBalanceDelta(tx.walletName, -tx.amount)
-        }
+        transactions.sortByDescending { it.createdAtMillis }
         persistTransactionsAndBalances()
 
-        if (dailyBudgetLimit > 0L && tx.type == TransactionType.EXPENSE) {
+        if (dailyBudgetLimit > 0L && tx.type == TransactionType.EXPENSE && DateTimeUtils.isToday(tx.createdAtMillis)) {
             val todaySpent = transactions
                 .filter { it.type == TransactionType.EXPENSE && DateTimeUtils.isToday(it.createdAtMillis) }
                 .sumOf { it.amount }
-            if (todaySpent >= dailyBudgetLimit) {
+            if (prevTodaySpent < dailyBudgetLimit && todaySpent >= dailyBudgetLimit) {
                 addNotification(
                     emoji = "⚠️",
                     title = "Batas Pengeluaran Harian",
@@ -229,15 +295,76 @@ fun JejakRpNavHost() {
                 )
             }
         }
+        return true
     }
 
     fun deleteTransaction(txId: String) {
         val tx = transactions.find { it.id == txId }
         if (tx != null) {
+            if (tx.type == TransactionType.INCOME) {
+                val currentBal = walletBalanceForName(tx.walletName)
+                if (currentBal != null && currentBal < tx.amount) {
+                    showMessage("Tidak dapat menghapus pemasukan karena saldo di \"${tx.walletName}\" (${formatRupiah(currentBal)}) sudah terpakai sebagian.")
+                    return
+                }
+            }
+            if (tx.type == TransactionType.TRANSFER && !tx.destinationWalletName.isNullOrBlank()) {
+                val destBal = walletBalanceForName(tx.destinationWalletName)
+                if (destBal != null && destBal < tx.amount) {
+                    showMessage("Tidak dapat menghapus pemindahan saldo karena saldo di \"${tx.destinationWalletName}\" (${formatRupiah(destBal)}) sudah terpakai sebagian.")
+                    return
+                }
+            }
             transactions.remove(tx)
             when (tx.type) {
                 TransactionType.INCOME -> applyBalanceDelta(tx.walletName, -tx.amount)
                 TransactionType.EXPENSE -> applyBalanceDelta(tx.walletName, tx.amount)
+                TransactionType.TRANSFER -> {
+                    val isTargetWithdrawal = tx.targetId != null && !tx.destinationWalletName.isNullOrBlank()
+                    if (isTargetWithdrawal) {
+                        applyBalanceDelta(tx.destinationWalletName!!, -tx.amount)
+                        val targetIdx = targets.indexOfFirst { it.id == tx.targetId }
+                        if (targetIdx >= 0) {
+                            val t = targets[targetIdx]
+                            targets[targetIdx] = t.copy(
+                                currentAmount = t.currentAmount + tx.amount,
+                                contributions = if (tx.targetContributionId != null) {
+                                    t.contributions.filterNot { it.id == tx.targetContributionId }
+                                } else {
+                                    t.contributions
+                                }
+                            )
+                            if (currentUserEmail.isNotBlank()) {
+                                financeRepository.saveTargets(currentUserEmail, targets)
+                            }
+                        }
+                    } else {
+                        if (tx.walletName.isNotBlank()) {
+                            applyBalanceDelta(tx.walletName, tx.amount)
+                        }
+                        if (!tx.destinationWalletName.isNullOrBlank()) {
+                            applyBalanceDelta(tx.destinationWalletName, -tx.amount)
+                        } else {
+                            val targetIdx = tx.targetId?.let { targetId ->
+                                targets.indexOfFirst { it.id == targetId }
+                            } ?: -1
+                            if (targetIdx >= 0) {
+                                val t = targets[targetIdx]
+                                targets[targetIdx] = t.copy(
+                                    currentAmount = (t.currentAmount - tx.amount).coerceAtLeast(0L),
+                                    contributions = if (tx.targetContributionId != null) {
+                                        t.contributions.filterNot { it.id == tx.targetContributionId }
+                                    } else {
+                                        t.contributions
+                                    }
+                                )
+                                if (currentUserEmail.isNotBlank()) {
+                                    financeRepository.saveTargets(currentUserEmail, targets)
+                                }
+                            }
+                        }
+                    }
+                }
             }
             persistTransactionsAndBalances()
             showMessage("Transaksi dihapus.")
@@ -247,13 +374,144 @@ fun JejakRpNavHost() {
     fun saveWallet(wallet: AccountWallet) {
         val idx = wallets.indexOfFirst { it.id == wallet.id }
         if (idx >= 0) {
-            wallets[idx] = wallet
+            val existing = wallets[idx]
+            if (existing.name != wallet.name) {
+                var txRenamed = false
+                for (i in transactions.indices) {
+                    val tx = transactions[i]
+                    val newSrc = if (tx.walletName == existing.name) wallet.name else tx.walletName
+                    val newDest = if (tx.destinationWalletName == existing.name) wallet.name else tx.destinationWalletName
+                    if (newSrc != tx.walletName || newDest != tx.destinationWalletName) {
+                        transactions[i] = tx.copy(walletName = newSrc, destinationWalletName = newDest)
+                        txRenamed = true
+                    }
+                }
+                var targetRenamed = false
+                for (i in targets.indices) {
+                    val t = targets[i]
+                    if (t.contributions.any { it.sourceWalletName == existing.name }) {
+                        targets[i] = t.copy(
+                            contributions = t.contributions.map { c ->
+                                if (c.sourceWalletName == existing.name) {
+                                    c.copy(sourceWalletName = wallet.name)
+                                } else c
+                            }
+                        )
+                        targetRenamed = true
+                    }
+                }
+                if (txRenamed && currentUserEmail.isNotBlank()) {
+                    financeRepository.saveTransactions(currentUserEmail, transactions)
+                }
+                if (targetRenamed && currentUserEmail.isNotBlank()) {
+                    financeRepository.saveTargets(currentUserEmail, targets)
+                }
+            }
+
+            val balanceDelta = wallet.balance - existing.balance
+            wallets[idx] = wallet.copy(balance = existing.balance)
+            if (balanceDelta != 0L) {
+                val nowMillis = System.currentTimeMillis()
+                val isIncrease = balanceDelta > 0L
+                saveOrUpdateTransaction(
+                    Transaction(
+                        id = "tx-adj-$nowMillis",
+                        title = "Penyesuaian Saldo ${wallet.name}",
+                        amount = kotlin.math.abs(balanceDelta),
+                        type = if (isIncrease) TransactionType.INCOME else TransactionType.EXPENSE,
+                        categoryId = if (isIncrease) "other_in" else "other",
+                        categoryName = "Penyesuaian Saldo",
+                        emoji = wallet.badgeText,
+                        walletName = wallet.name,
+                        dateGroup = DateTimeUtils.formatRelativeDateLabel(nowMillis),
+                        timeLabel = DateTimeUtils.formatTimeLabel(nowMillis),
+                        note = "Saldo kantong diubah dari ${formatRupiah(existing.balance)} menjadi ${formatRupiah(wallet.balance)}",
+                        createdAtMillis = nowMillis
+                    )
+                )
+            } else if (currentUserEmail.isNotBlank()) {
+                financeRepository.saveWallets(currentUserEmail, wallets)
+            }
         } else {
-            wallets.add(wallet)
+            val isFirstWallet = wallets.isEmpty()
+            val legacyBalanceToMigrate = if (isFirstWallet && unassignedNetBalance > 0L) unassignedNetBalance else 0L
+            if (isFirstWallet && unassignedNetBalance != 0L) {
+                for (i in transactions.indices) {
+                    if (transactions[i].walletName == "Dompet Harian") {
+                        transactions[i] = transactions[i].copy(walletName = wallet.name)
+                    }
+                }
+                unassignedNetBalance = 0L
+            }
+            if (wallet.balance > 0L) {
+                val nowMillis = System.currentTimeMillis()
+                wallets.add(wallet.copy(balance = legacyBalanceToMigrate))
+                saveOrUpdateTransaction(
+                    Transaction(
+                        id = "tx-init-$nowMillis",
+                        title = "Saldo Awal ${wallet.name}",
+                        amount = wallet.balance,
+                        type = TransactionType.INCOME,
+                        categoryId = "other_in",
+                        categoryName = "Saldo Awal",
+                        emoji = wallet.badgeText,
+                        walletName = wallet.name,
+                        dateGroup = DateTimeUtils.formatRelativeDateLabel(nowMillis),
+                        timeLabel = DateTimeUtils.formatTimeLabel(nowMillis),
+                        note = "Saldo awal kantong ${wallet.name}",
+                        createdAtMillis = nowMillis
+                    )
+                )
+            } else {
+                wallets.add(wallet.copy(balance = legacyBalanceToMigrate))
+                if (currentUserEmail.isNotBlank()) {
+                    persistTransactionsAndBalances()
+                }
+            }
         }
-        if (currentUserEmail.isNotBlank()) {
-            financeRepository.saveWallets(currentUserEmail, wallets)
+    }
+
+    fun transferBetweenWallets(
+        sourceWalletId: String,
+        destinationWalletId: String,
+        amount: Long
+    ): Boolean {
+        val source = wallets.find { it.id == sourceWalletId } ?: return false
+        val destination = wallets.find { it.id == destinationWalletId } ?: return false
+        if (source.id == destination.id) {
+            showMessage("Kantong tujuan harus berbeda dari kantong asal.")
+            return false
         }
+        if (amount <= 0L) {
+            showMessage("Nominal pemindahan harus lebih dari Rp 0.")
+            return false
+        }
+        if (amount > source.balance) {
+            showMessage("Saldo kantong \"${source.name}\" (${formatRupiah(source.balance)}) tidak mencukupi.")
+            return false
+        }
+        val nowMillis = System.currentTimeMillis()
+        val ok = saveOrUpdateTransaction(
+            Transaction(
+                id = "tx-wt-$nowMillis",
+                title = "Pindah ke ${destination.name}",
+                amount = amount,
+                type = TransactionType.TRANSFER,
+                categoryId = "wallet_transfer",
+                categoryName = "Pemindahan Saldo",
+                emoji = "🔄",
+                walletName = source.name,
+                destinationWalletName = destination.name,
+                dateGroup = DateTimeUtils.formatRelativeDateLabel(nowMillis),
+                timeLabel = DateTimeUtils.formatTimeLabel(nowMillis),
+                note = "Pemindahan saldo dari ${source.name} ke ${destination.name}",
+                createdAtMillis = nowMillis
+            )
+        )
+        if (ok) {
+            showMessage("Berhasil memindahkan ${formatRupiah(amount)} dari ${source.name} ke ${destination.name}.")
+        }
+        return ok
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -451,14 +709,20 @@ fun JejakRpNavHost() {
         is JejakRpDestination.Wallets -> {
             BackHandler { currentDestination = JejakRpDestination.Main(lastMainTab) }
             WalletsScreen(
-                wallets = wallets,
+                wallets = wallets.toList(),
                 initialSelectedWalletId = destination.selectedWalletId,
                 onBackClick = { currentDestination = JejakRpDestination.Main(lastMainTab) },
                 onSaveWallet = ::saveWallet,
+                onTransferBetweenWallets = ::transferBetweenWallets,
                 onDeleteWallet = { id ->
-                    wallets.removeAll { it.id == id }
-                    if (currentUserEmail.isNotBlank()) {
-                        financeRepository.saveWallets(currentUserEmail, wallets)
+                    val targetWallet = wallets.find { it.id == id }
+                    if (targetWallet != null && targetWallet.balance > 0L) {
+                        showMessage("Kantong \"${targetWallet.name}\" masih memiliki saldo ${formatRupiah(targetWallet.balance)}. Kosongkan saldo terlebih dahulu sebelum menghapus.")
+                    } else {
+                        wallets.removeAll { it.id == id }
+                        if (currentUserEmail.isNotBlank()) {
+                            financeRepository.saveWallets(currentUserEmail, wallets)
+                        }
                     }
                 },
                 onShowMessage = ::showMessage
@@ -468,21 +732,45 @@ fun JejakRpNavHost() {
         is JejakRpDestination.Targets -> {
             BackHandler { currentDestination = JejakRpDestination.Main(lastMainTab) }
             TargetsScreen(
-                targets = targets,
-                wallets = wallets,
+                targets = targets.toList(),
+                wallets = wallets.toList(),
                 onBackClick = { currentDestination = JejakRpDestination.Main(lastMainTab) },
                 onAddContribution = { targetId, amount, sourceWalletName ->
                     val idx = targets.indexOfFirst { it.id == targetId }
                     if (idx >= 0) {
                         val t = targets[idx]
+                        val nowMillis = System.currentTimeMillis()
+                        val contribution = TargetContribution(
+                            id = "tc-$nowMillis",
+                            amount = amount,
+                            sourceWalletName = sourceWalletName,
+                            createdAtMillis = nowMillis
+                        )
                         val wasComplete = t.currentAmount >= t.targetAmount
-                        val updated = t.copy(currentAmount = t.currentAmount + amount)
+                        val updated = t.copy(
+                            currentAmount = t.currentAmount + amount,
+                            contributions = listOf(contribution) + t.contributions
+                        )
                         targets[idx] = updated
                         if (!sourceWalletName.isNullOrBlank()) {
-                            applyBalanceDelta(sourceWalletName, -amount)
-                            if (currentUserEmail.isNotBlank()) {
-                                financeRepository.saveWallets(currentUserEmail, wallets)
-                            }
+                            saveOrUpdateTransaction(
+                                Transaction(
+                                    id = "tx-tf-$nowMillis",
+                                    title = "Tabung ke ${updated.title}",
+                                    amount = amount,
+                                    type = TransactionType.TRANSFER,
+                                    categoryId = "target_transfer",
+                                    categoryName = "Pemindahan Saldo",
+                                    emoji = updated.emoji,
+                                    walletName = sourceWalletName,
+                                    dateGroup = DateTimeUtils.formatRelativeDateLabel(nowMillis),
+                                    timeLabel = DateTimeUtils.formatTimeLabel(nowMillis),
+                                    note = "Pemindahan saldo dari $sourceWalletName ke target \"${updated.title}\"",
+                                    createdAtMillis = nowMillis,
+                                    targetId = updated.id,
+                                    targetContributionId = contribution.id
+                                )
+                            )
                         }
                         if (currentUserEmail.isNotBlank()) {
                             financeRepository.saveTargets(currentUserEmail, targets)
@@ -511,12 +799,82 @@ fun JejakRpNavHost() {
                         }
                     }
                 },
+                onWithdrawFromTarget = { targetId, amount, destinationWalletName, note ->
+                    val idx = targets.indexOfFirst { it.id == targetId }
+                    if (idx >= 0) {
+                        val t = targets[idx]
+                        if (amount <= 0L || amount > t.currentAmount) {
+                            showMessage("Nominal melebihi dana tersimpan di target.")
+                        } else {
+                            val nowMillis = System.currentTimeMillis()
+                            val cleanNote = note.trim()
+                            val contribution = TargetContribution(
+                                id = "tc-wd-$nowMillis",
+                                amount = amount,
+                                sourceWalletName = destinationWalletName,
+                                createdAtMillis = nowMillis,
+                                isWithdrawal = true,
+                                note = cleanNote
+                            )
+                            targets[idx] = t.copy(
+                                currentAmount = t.currentAmount - amount,
+                                contributions = listOf(contribution) + t.contributions
+                            )
+                            if (!destinationWalletName.isNullOrBlank()) {
+                                saveOrUpdateTransaction(
+                                    Transaction(
+                                        id = "tx-wd-$nowMillis",
+                                        title = "Ambil dari ${t.title}",
+                                        amount = amount,
+                                        type = TransactionType.TRANSFER,
+                                        categoryId = "target_withdraw",
+                                        categoryName = "Pemindahan Saldo",
+                                        emoji = t.emoji,
+                                        walletName = "",
+                                        destinationWalletName = destinationWalletName,
+                                        dateGroup = DateTimeUtils.formatRelativeDateLabel(nowMillis),
+                                        timeLabel = DateTimeUtils.formatTimeLabel(nowMillis),
+                                        note = cleanNote.ifBlank {
+                                            "Ambil dana tabungan dari target \"${t.title}\" ke $destinationWalletName"
+                                        },
+                                        createdAtMillis = nowMillis,
+                                        targetId = t.id,
+                                        targetContributionId = contribution.id
+                                    )
+                                )
+                            }
+                            if (currentUserEmail.isNotBlank()) {
+                                financeRepository.saveTargets(currentUserEmail, targets)
+                            }
+                        }
+                    }
+                },
                 onDeleteTarget = { id ->
+                    val removedTarget = targets.find { it.id == id }
+                    var refundedTotal = 0L
+                    if (removedTarget != null) {
+                        val refunds = calculateRefundableByWallet(
+                            target = removedTarget,
+                            existingWalletNames = wallets.map { it.name }.toSet()
+                        )
+                        refunds.forEach { (walletName, refundAmount) ->
+                            applyBalanceDelta(walletName, refundAmount)
+                            refundedTotal += refundAmount
+                        }
+                        transactions.removeAll { it.targetId == id }
+                    }
                     targets.removeAll { it.id == id }
                     if (currentUserEmail.isNotBlank()) {
                         financeRepository.saveTargets(currentUserEmail, targets)
+                        persistTransactionsAndBalances()
                     }
-                    showMessage("Target tabungan dihapus.")
+                    showMessage(
+                        if (refundedTotal > 0L) {
+                            "Target dihapus dan ${formatRupiah(refundedTotal)} dikembalikan ke kantong."
+                        } else {
+                            "Target tabungan dihapus."
+                        }
+                    )
                 },
                 onShowMessage = ::showMessage
             )
@@ -525,7 +883,7 @@ fun JejakRpNavHost() {
         is JejakRpDestination.Notifications -> {
             BackHandler { currentDestination = JejakRpDestination.Main(lastMainTab) }
             NotificationsScreen(
-                notifications = notifications,
+                notifications = notifications.toList(),
                 onBackClick = { currentDestination = JejakRpDestination.Main(lastMainTab) },
                 onMarkAllRead = {
                     for (i in notifications.indices) {
@@ -536,10 +894,10 @@ fun JejakRpNavHost() {
                     }
                     showMessage("Semua notifikasi ditandai sudah dibaca.")
                 },
-                onToggleRead = { id ->
+                onMarkRead = { id ->
                     val idx = notifications.indexOfFirst { it.id == id }
-                    if (idx >= 0) {
-                        notifications[idx] = notifications[idx].copy(isRead = !notifications[idx].isRead)
+                    if (idx >= 0 && !notifications[idx].isRead) {
+                        notifications[idx] = notifications[idx].copy(isRead = true)
                         if (currentUserEmail.isNotBlank()) {
                             financeRepository.saveNotifications(currentUserEmail, notifications)
                         }
@@ -556,8 +914,8 @@ fun JejakRpNavHost() {
                 transactions.find { it.id == id }
             }
             AddTransactionScreen(
-                wallets = wallets,
-                customCategories = customCategories,
+                wallets = wallets.toList(),
+                customCategories = customCategories.toList(),
                 initialType = destination.initialType,
                 editingTransaction = editingTx,
                 onBackClick = {
@@ -569,9 +927,10 @@ fun JejakRpNavHost() {
                         financeRepository.saveCustomCategories(currentUserEmail, customCategories)
                     }
                 },
+                onCreateWallet = ::saveWallet,
                 onSaveTransaction = { tx, _, navigateBack ->
-                    saveOrUpdateTransaction(tx)
-                    if (navigateBack) {
+                    val saved = saveOrUpdateTransaction(tx)
+                    if (saved && navigateBack) {
                         lastMainTab = MainTab.TRANSACTIONS
                         currentDestination = JejakRpDestination.Main(MainTab.TRANSACTIONS)
                         showMessage(if (editingTx != null) "Transaksi diperbarui." else "Transaksi berhasil disimpan.")
@@ -627,9 +986,9 @@ fun JejakRpNavHost() {
                         MainTab.HOME -> HomeScreen(
                             totalBalance = (wallets.sumOf { it.balance } + unassignedNetBalance).coerceAtLeast(0L),
                             dailyBudgetLimit = dailyBudgetLimit,
-                            wallets = wallets,
-                            transactions = transactions,
-                            targets = targets,
+                            wallets = wallets.toList(),
+                            transactions = transactions.toList(),
+                            targets = targets.toList(),
                             onExpenseClick = {
                                 currentDestination = JejakRpDestination.AddTransaction(
                                     initialType = TransactionType.EXPENSE
@@ -638,9 +997,12 @@ fun JejakRpNavHost() {
                             onTargetsClick = {
                                 currentDestination = JejakRpDestination.Targets
                             },
-                            onManageWalletsClick = { selectedId ->
-                                currentDestination = JejakRpDestination.Wallets(selectedId)
+                            onManageWalletsClick = {
+                                currentDestination = JejakRpDestination.Wallets()
                             },
+                            onSaveWallet = ::saveWallet,
+                            onTransferBetweenWallets = ::transferBetweenWallets,
+                            onShowMessage = ::showMessage,
                             onUpdateDailyBudget = { newLimit ->
                                 dailyBudgetLimit = newLimit
                                 if (currentUserEmail.isNotBlank()) {
@@ -662,7 +1024,7 @@ fun JejakRpNavHost() {
                         )
 
                         MainTab.TRANSACTIONS -> TransactionsScreen(
-                            transactions = transactions,
+                            transactions = transactions.toList(),
                             onEditTransaction = { tx ->
                                 currentDestination = JejakRpDestination.AddTransaction(
                                     editingTransactionId = tx.id
@@ -673,8 +1035,9 @@ fun JejakRpNavHost() {
                         )
 
                         MainTab.REPORT -> ReportScreen(
-                            wallets = wallets,
-                            transactions = transactions,
+                            wallets = wallets.toList(),
+                            transactions = transactions.toList(),
+                            unassignedBalance = unassignedNetBalance,
                             onShowMessage = ::showMessage
                         )
 
@@ -682,9 +1045,7 @@ fun JejakRpNavHost() {
                             userName = currentUserName,
                             userEmail = currentUserEmail,
                             userAvatar = currentUserAvatar,
-                            walletCount = wallets.size,
                             transactionCount = transactions.size,
-                            targetCount = targets.size,
                             hasAppPin = hasAppPin,
                             deviceLockSupported = fingerprintSupported,
                             deviceUnlockEnabled = deviceUnlockEnabled,

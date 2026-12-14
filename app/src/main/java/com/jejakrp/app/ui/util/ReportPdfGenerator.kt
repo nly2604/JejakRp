@@ -290,13 +290,35 @@ object ReportPdfGenerator {
                     val textY = y + 14f
                     val dateText = txDateFormatter.format(Date(tx.createdAtMillis))
                     val isIncome = tx.type == TransactionType.INCOME
-                    val amountText = formatSignedRupiah(tx.amount, isIncome)
+                    val isTransfer = tx.type == TransactionType.TRANSFER
+                    val amountText = when {
+                        isTransfer && tx.targetId != null && !tx.destinationWalletName.isNullOrBlank() ->
+                            "+${formatRupiah(tx.amount)}"
+                        isTransfer && !tx.destinationWalletName.isNullOrBlank() ->
+                            formatRupiah(tx.amount)
+                        isTransfer ->
+                            "-${formatRupiah(tx.amount)}"
+                        else ->
+                            formatSignedRupiah(tx.amount, isIncome)
+                    }
+                    val amountPaint = when {
+                        isIncome -> incomePaint
+                        isTransfer -> bodyBoldPaint
+                        else -> expensePaint
+                    }
+                    val walletLabel = when {
+                        tx.walletName.isBlank() && !tx.destinationWalletName.isNullOrBlank() ->
+                            "Target -> ${tx.destinationWalletName}"
+                        !tx.destinationWalletName.isNullOrBlank() ->
+                            "${tx.walletName} -> ${tx.destinationWalletName}"
+                        else -> tx.walletName
+                    }
 
                     canvas.drawText(dateText, colDateX, textY, mutedPaint)
                     canvas.drawText(ellipsize(tx.title, 170f, bodyPaint), colDescX, textY, bodyPaint)
                     canvas.drawText(ellipsize(tx.categoryName, 82f, bodyPaint), colCatX, textY, mutedPaint)
-                    canvas.drawText(ellipsize(tx.walletName, 86f, bodyPaint), colWalletX, textY, mutedPaint)
-                    drawTextRight(amountText, colAmountRightX, textY, if (isIncome) incomePaint else expensePaint)
+                    canvas.drawText(ellipsize(walletLabel, 86f, bodyPaint), colWalletX, textY, mutedPaint)
+                    drawTextRight(amountText, colAmountRightX, textY, amountPaint)
                     y += rowHeight
                 }
             }

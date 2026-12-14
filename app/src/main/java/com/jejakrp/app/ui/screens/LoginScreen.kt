@@ -2,24 +2,27 @@ package com.jejakrp.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -37,43 +40,39 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.jejakrp.app.R
-import com.jejakrp.app.ui.components.JejakRpButton
-import com.jejakrp.app.ui.components.JejakRpCard
-import com.jejakrp.app.ui.components.JejakRpChip
-import com.jejakrp.app.ui.components.JejakRpGradientButton
-import com.jejakrp.app.ui.components.JejakRpTextField
 import com.jejakrp.app.ui.theme.ErrorCoral
 import com.jejakrp.app.ui.theme.ErrorRed
 import com.jejakrp.app.ui.theme.InkBlack
 import com.jejakrp.app.ui.theme.InkVariant
 import com.jejakrp.app.ui.theme.OnPrimaryPink
-import com.jejakrp.app.ui.theme.OnSecondarySkyDark
+import com.jejakrp.app.ui.theme.OutlineMuted
+import com.jejakrp.app.ui.theme.OutlineVariant
 import com.jejakrp.app.ui.theme.PastelButter
-import com.jejakrp.app.ui.theme.PastelMint
 import com.jejakrp.app.ui.theme.PrimaryPink
 import com.jejakrp.app.ui.theme.PrimaryPinkDim
 import com.jejakrp.app.ui.theme.PrimaryPinkLight
 import com.jejakrp.app.ui.theme.PrimaryPlum
 import com.jejakrp.app.ui.theme.SecondarySky
-import com.jejakrp.app.ui.theme.SecondarySkyLight
 import com.jejakrp.app.ui.theme.SurfaceCream
+import com.jejakrp.app.ui.theme.SurfaceLow
 import com.jejakrp.app.ui.theme.SurfaceWhite
 
 @Composable
@@ -86,6 +85,7 @@ fun LoginScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var passwordFocused by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     Column(
@@ -93,288 +93,176 @@ fun LoginScreen(
             .fillMaxSize()
             .background(SurfaceCream)
             .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(horizontal = 28.dp, vertical = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        // Top Header Branding
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(modifier = Modifier.padding(end = 3.dp, bottom = 3.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .offset(x = 3.dp, y = 3.dp)
-                            .background(InkBlack, RoundedCornerShape(12.dp))
-                    )
-                    Surface(
-                        modifier = Modifier.size(46.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(2.dp, InkBlack)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.logo_jejakrp),
-                            contentDescription = "Logo JejakRp",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                }
-                Column {
-                    Text(
-                        text = "JejakRp",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = InkBlack
-                    )
-                    Text(
-                        text = "CATAT KEUANGAN",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = PrimaryPlum
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Text(
+            text = "JejakRp.",
+            style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
+            color = PrimaryPlum,
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Text(
+            text = "Masuk ke JejakRp :)",
+            style = MaterialTheme.typography.bodyMedium,
+            color = InkVariant,
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        AuthCoinHero(
+            coverEyes = passwordFocused && !passwordVisible,
+            showBubble = !passwordFocused
+        )
+
+        Spacer(modifier = Modifier.height(22.dp))
+
+        AuthPillTextField(
+            value = email,
+            onValueChange = {
+                email = it
+                errorMessage = null
+            },
+            placeholder = "nama@email.com",
+            leadingEmoji = "✉️",
+            isFocusedHighlight = false,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Email,
+                imeAction = ImeAction.Next
+            )
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        AuthPillTextField(
+            value = password,
+            onValueChange = {
+                password = it
+                errorMessage = null
+            },
+            placeholder = "Kata Sandi",
+            leadingEmoji = "🔑",
+            isFocusedHighlight = passwordFocused,
+            onFocusChange = { passwordFocused = it },
+            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                imeAction = ImeAction.Done
+            ),
+            trailingIcon = {
+                IconButton(
+                    onClick = { passwordVisible = !passwordVisible },
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(
+                        imageVector = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                        contentDescription = if (passwordVisible) "Sembunyikan kata sandi" else "Tampilkan kata sandi",
+                        tint = InkVariant,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
+        )
 
-            JejakRpChip(
-                label = "✨ Masuk",
-                selected = true,
-                selectedColor = SecondarySkyLight,
-                selectedTextColor = OnSecondarySkyDark,
-                modifier = Modifier.rotate(-2f)
+        if (errorMessage != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            AuthErrorBanner(message = errorMessage.orEmpty())
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        AuthPrimaryPillButton(
+            text = "MASUK",
+            containerColor = PrimaryPlum,
+            contentColor = SurfaceWhite,
+            onClick = {
+                errorMessage = onLoginSubmit(email, password)
+            }
+        )
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Lupa Kata Sandi? ",
+                style = MaterialTheme.typography.bodySmall,
+                color = InkVariant
+            )
+            Text(
+                text = "Klik di sini",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = PrimaryPlum,
+                modifier = Modifier.clickable { onForgotPasswordClick() }
             )
         }
 
-        // Mascot Hero Card
-        JejakRpCard(
-            modifier = Modifier.fillMaxWidth(),
-            containerColor = PrimaryPinkLight.copy(alpha = 0.78f),
-            shadowOffset = 4.dp,
-            cornerRadius = 18.dp,
-            contentPadding = PaddingValues(14.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(
-                    modifier = Modifier.size(90.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CoinMascotIllustration(modifier = Modifier.size(82.dp))
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = 8.dp, y = (-4).dp),
-                        shape = RoundedCornerShape(50),
-                        color = PastelButter,
-                        border = BorderStroke(1.5.dp, InkBlack)
-                    ) {
-                        Text(
-                            text = "Hai! ✨",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = InkBlack,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
-                }
+        Spacer(modifier = Modifier.height(10.dp))
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Masuk Akun 👋",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = InkBlack
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Masuk untuk mencatat pemasukan & pengeluaran harianmu.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkVariant
-                    )
-                }
-            }
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (hasRegisteredAccount) "Belum punya akun? " else "Belum punya akun? ",
+                style = MaterialTheme.typography.bodySmall,
+                color = InkVariant
+            )
+            Text(
+                text = "Daftar",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = InkBlack,
+                modifier = Modifier.clickable { onNavigateToRegister() }
+            )
         }
 
-        if (!hasRegisteredAccount) {
-            JejakRpCard(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = PastelButter,
-                shadowOffset = 3.dp,
-                cornerRadius = 14.dp,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                onClick = onNavigateToRegister
+        Spacer(modifier = Modifier.height(12.dp))
+    }
+}
+
+@Composable
+internal fun AuthCoinHero(
+    coverEyes: Boolean,
+    showBubble: Boolean,
+    bubbleText: String = "Hai!"
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(148.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        CoinMascotIllustration(
+            modifier = Modifier.size(136.dp),
+            coverEyes = coverEyes
+        )
+        if (showBubble) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(x = (-68).dp, y = 18.dp),
+                shape = RoundedCornerShape(50),
+                color = SurfaceWhite,
+                border = BorderStroke(1.5.dp, OutlineVariant),
+                shadowElevation = 2.dp
             ) {
                 Text(
-                    text = "Belum pernah buat akun di sini? Ketuk untuk daftar dulu ✨",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = InkBlack
-                )
-            }
-        }
-
-        // Main Login Card dengan Sticker Badge miring
-        Box(modifier = Modifier.fillMaxWidth()) {
-            JejakRpCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp),
-                containerColor = SurfaceWhite,
-                shadowOffset = 4.dp,
-                cornerRadius = 18.dp,
-                contentPadding = PaddingValues(16.dp)
-            ) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Email",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = InkBlack
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                JejakRpTextField(
-                    value = email,
-                    onValueChange = {
-                        email = it
-                        errorMessage = null
-                    },
-                    placeholder = "nama@email.com",
-                    leadingIcon = { Text(text = "✉️", fontSize = 15.sp) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Kata Sandi",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = InkBlack
-                    )
-                    Text(
-                        text = "Lupa?",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = PrimaryPlum,
-                        modifier = Modifier.clickable { onForgotPasswordClick() }
-                    )
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                JejakRpTextField(
-                    value = password,
-                    onValueChange = {
-                        password = it
-                        errorMessage = null
-                    },
-                    placeholder = "Kata Sandi",
-                    leadingIcon = { Text(text = "🔒", fontSize = 15.sp) },
-                    trailingIcon = {
-                        IconButton(
-                            onClick = { passwordVisible = !passwordVisible },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                contentDescription = if (passwordVisible) "Sembunyikan kata sandi" else "Tampilkan kata sandi",
-                                tint = InkVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    },
-                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-                )
-
-                if (errorMessage != null) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = ErrorCoral,
-                        border = BorderStroke(1.5.dp, InkBlack)
-                    ) {
-                        Text(
-                            text = errorMessage.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ErrorRed,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                JejakRpGradientButton(
-                    text = "Masuk 🚀",
-                    brush = Brush.horizontalGradient(listOf(PrimaryPink, SecondarySky)),
-                    onClick = {
-                        errorMessage = onLoginSubmit(email, password)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            // Sticker badge miring di kanan atas form card
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(end = 16.dp)
-                    .rotate(-3f)
-            ) {
-                JejakRpChip(
-                    label = "🔐 LOGIN",
-                    selected = true,
-                    selectedColor = SecondarySky,
-                    selectedTextColor = OnSecondarySkyDark,
-                    shadowOffset = 2.dp
-                )
-            }
-        }
-
-        // Arahkan ke halaman registrasi terpisah
-        JejakRpCard(
-            modifier = Modifier.fillMaxWidth(),
-            containerColor = PastelMint.copy(alpha = 0.7f),
-            shadowOffset = 3.dp,
-            cornerRadius = 16.dp,
-            contentPadding = PaddingValues(14.dp)
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Belum punya akun? ",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = InkVariant
-                    )
-                    Text(
-                        text = "Daftar di sini",
-                        style = MaterialTheme.typography.labelLarge.copy(textDecoration = TextDecoration.Underline),
-                        color = PrimaryPlum,
-                        modifier = Modifier.clickable { onNavigateToRegister() }
-                    )
-                }
-
-                JejakRpButton(
-                    text = "Buat Akun Baru ✨",
-                    onClick = onNavigateToRegister,
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = PastelButter,
-                    contentColor = InkBlack,
-                    shadowOffset = 3.dp
+                    text = bubbleText,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = PrimaryPlum,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                 )
             }
         }
@@ -382,17 +270,151 @@ fun LoginScreen(
 }
 
 @Composable
-internal fun CoinMascotIllustration(modifier: Modifier = Modifier) {
+internal fun AuthPillTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    leadingEmoji: String,
+    isFocusedHighlight: Boolean = false,
+    onFocusChange: ((Boolean) -> Unit)? = null,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    trailingIcon: (@Composable () -> Unit)? = null
+) {
+    var localFocused by remember { mutableStateOf(false) }
+    val active = isFocusedHighlight || localFocused
+    val shape = RoundedCornerShape(50)
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = shape,
+        color = if (active) SurfaceWhite else SurfaceLow,
+        border = if (active) {
+            BorderStroke(1.5.dp, PrimaryPlum)
+        } else {
+            BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.7f))
+        }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = leadingEmoji, fontSize = 15.sp)
+            Spacer(modifier = Modifier.width(12.dp))
+            Box(modifier = Modifier.weight(1f)) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = OutlineMuted
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = InkBlack),
+                    singleLine = true,
+                    keyboardOptions = keyboardOptions,
+                    visualTransformation = visualTransformation,
+                    cursorBrush = SolidColor(PrimaryPlum),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { state ->
+                            localFocused = state.isFocused
+                            onFocusChange?.invoke(state.isFocused)
+                        }
+                )
+            }
+            if (trailingIcon != null) {
+                Spacer(modifier = Modifier.width(8.dp))
+                trailingIcon()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AuthPrimaryPillButton(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(50)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 50.dp)
+            .clip(shape)
+            .clickable(onClick = onClick),
+        shape = shape,
+        color = containerColor,
+        border = BorderStroke(1.5.dp, InkBlack)
+    ) {
+        Box(
+            modifier = Modifier.padding(vertical = 14.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp
+                ),
+                color = contentColor
+            )
+        }
+    }
+}
+
+@Composable
+internal fun AuthErrorBanner(message: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(50),
+        color = ErrorCoral,
+        border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.45f))
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = ErrorRed,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+        )
+    }
+}
+
+@Composable
+internal fun CoinMascotIllustration(
+    modifier: Modifier = Modifier,
+    coverEyes: Boolean = false
+) {
     Canvas(modifier = modifier) {
         val cx = size.width / 2f
         val cy = size.height / 2f
         val radius = size.minDimension * 0.36f
 
+        // Top little hat/sparkle accent (mirip topi kecil di referensi)
+        drawOval(
+            color = SecondarySky,
+            topLeft = Offset(cx - radius * 0.22f, cy - radius * 1.12f),
+            size = Size(radius * 0.44f, radius * 0.24f)
+        )
+        drawOval(
+            color = InkBlack,
+            topLeft = Offset(cx - radius * 0.22f, cy - radius * 1.12f),
+            size = Size(radius * 0.44f, radius * 0.24f),
+            style = Stroke(width = 1.6.dp.toPx())
+        )
+
         // Bayangan bawah
         drawOval(
-            color = InkBlack.copy(alpha = 0.14f),
+            color = InkBlack.copy(alpha = 0.12f),
             topLeft = Offset(cx - radius * 0.8f, cy + radius * 1.05f),
-            size = Size(radius * 1.6f, radius * 0.3f)
+            size = Size(radius * 1.6f, radius * 0.26f)
         )
 
         // Kaki kiri & kanan
@@ -451,45 +473,88 @@ internal fun CoinMascotIllustration(modifier: Modifier = Modifier) {
             size = Size(radius * 0.28f, radius * 0.18f)
         )
 
-        // Mata kiri mengedip
-        val winkPath = Path().apply {
-            moveTo(cx - radius * 0.52f, cy - radius * 0.06f)
-            quadraticTo(cx - radius * 0.38f, cy - radius * 0.24f, cx - radius * 0.24f, cy - radius * 0.06f)
+        if (coverEyes) {
+            // Senyum kecil di bawah tangan
+            val shySmile = Path().apply {
+                moveTo(cx - radius * 0.18f, cy + radius * 0.28f)
+                quadraticTo(cx, cy + radius * 0.42f, cx + radius * 0.18f, cy + radius * 0.28f)
+            }
+            drawPath(
+                path = shySmile,
+                color = InkBlack,
+                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+            )
+
+            // Tangan kiri menutup mata
+            drawRoundRect(
+                color = PrimaryPinkLight,
+                topLeft = Offset(cx - radius * 0.78f, cy - radius * 0.32f),
+                size = Size(radius * 0.62f, radius * 0.75f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius * 0.28f, radius * 0.28f)
+            )
+            drawRoundRect(
+                color = InkBlack,
+                topLeft = Offset(cx - radius * 0.78f, cy - radius * 0.32f),
+                size = Size(radius * 0.62f, radius * 0.75f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius * 0.28f, radius * 0.28f),
+                style = Stroke(width = 2.dp.toPx())
+            )
+
+            // Tangan kanan menutup mata
+            drawRoundRect(
+                color = PrimaryPinkLight,
+                topLeft = Offset(cx + radius * 0.16f, cy - radius * 0.32f),
+                size = Size(radius * 0.62f, radius * 0.75f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius * 0.28f, radius * 0.28f)
+            )
+            drawRoundRect(
+                color = InkBlack,
+                topLeft = Offset(cx + radius * 0.16f, cy - radius * 0.32f),
+                size = Size(radius * 0.62f, radius * 0.75f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius * 0.28f, radius * 0.28f),
+                style = Stroke(width = 2.dp.toPx())
+            )
+        } else {
+            // Mata kiri mengedip
+            val winkPath = Path().apply {
+                moveTo(cx - radius * 0.52f, cy - radius * 0.06f)
+                quadraticTo(cx - radius * 0.38f, cy - radius * 0.24f, cx - radius * 0.24f, cy - radius * 0.06f)
+            }
+            drawPath(
+                path = winkPath,
+                color = InkBlack,
+                style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+            )
+
+            // Mata kanan berbinar
+            drawCircle(
+                color = InkBlack,
+                radius = radius * 0.13f,
+                center = Offset(cx + radius * 0.32f, cy - radius * 0.12f)
+            )
+            drawCircle(
+                color = SurfaceWhite,
+                radius = radius * 0.045f,
+                center = Offset(cx + radius * 0.28f, cy - radius * 0.16f)
+            )
+
+            // Senyum
+            val smilePath = Path().apply {
+                moveTo(cx - radius * 0.22f, cy + radius * 0.18f)
+                quadraticTo(cx, cy + radius * 0.42f, cx + radius * 0.22f, cy + radius * 0.18f)
+                close()
+            }
+            drawPath(path = smilePath, color = PrimaryPinkDim)
+            drawPath(
+                path = smilePath,
+                color = InkBlack,
+                style = Stroke(width = 2.dp.toPx())
+            )
         }
-        drawPath(
-            path = winkPath,
-            color = InkBlack,
-            style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
-        )
 
-        // Mata kanan berbinar
+        // Sparkle kuning kecil kiri atas
         drawCircle(
-            color = InkBlack,
-            radius = radius * 0.13f,
-            center = Offset(cx + radius * 0.32f, cy - radius * 0.12f)
-        )
-        drawCircle(
-            color = SurfaceWhite,
-            radius = radius * 0.045f,
-            center = Offset(cx + radius * 0.28f, cy - radius * 0.16f)
-        )
-
-        // Senyum
-        val smilePath = Path().apply {
-            moveTo(cx - radius * 0.22f, cy + radius * 0.18f)
-            quadraticTo(cx, cy + radius * 0.42f, cx + radius * 0.22f, cy + radius * 0.18f)
-            close()
-        }
-        drawPath(path = smilePath, color = PrimaryPinkDim)
-        drawPath(
-            path = smilePath,
-            color = InkBlack,
-            style = Stroke(width = 2.dp.toPx())
-        )
-
-        // Sparkle biru kecil kiri atas
-        drawCircle(
-            color = SecondarySky,
+            color = PastelButter,
             radius = 4.dp.toPx(),
             center = Offset(cx - radius * 1.15f, cy - radius * 0.85f)
         )

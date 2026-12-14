@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -100,6 +99,7 @@ private val indonesianShortMonths = listOf(
 fun ReportScreen(
     wallets: List<AccountWallet>,
     transactions: List<Transaction>,
+    unassignedBalance: Long = 0L,
     onShowMessage: (String) -> Unit
 ) {
     val initialCalendar = remember { Calendar.getInstance() }
@@ -138,7 +138,7 @@ fun ReportScreen(
         filteredTransactions.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
     }
     val netCashflow = totalIncome - totalExpense
-    val savingRate = if (totalIncome > 0) ((netCashflow.toDouble() / totalIncome) * 100) else 0.0
+    val savingRate = if (totalIncome > 0L && netCashflow > 0L) ((netCashflow.toDouble() / totalIncome) * 100) else 0.0
 
     val previousPeriodTransactions = remember(transactions, periodIndex, selectedYear, selectedMonthIndex) {
         val cal = Calendar.getInstance()
@@ -206,9 +206,12 @@ fun ReportScreen(
             )
             expenseTx.groupBy { it.categoryName }
                 .entries
+                .map { (name, list) -> name to list }
+                .sortedByDescending { (_, list) -> list.sumOf { it.amount } }
+                .take(5)
                 .mapIndexed { idx, (name, list) ->
                     val sum = list.sumOf { it.amount }
-                    val pct = if (totalExpense > 0L) ((sum * 100.0) / totalExpense).toInt().coerceIn(1, 100) else 0
+                    val pct = if (totalExpense > 0L) ((sum * 100.0) / totalExpense).roundToInt().coerceIn(1, 100) else 0
                     com.jejakrp.app.data.model.TopCategorySpend(
                         name = name,
                         emoji = list.first().emoji,
@@ -217,8 +220,6 @@ fun ReportScreen(
                         barColor = palette[idx % palette.size]
                     )
                 }
-                .sortedByDescending { it.amount }
-                .take(5)
         }
     }
 
@@ -375,10 +376,14 @@ fun ReportScreen(
                                 color = PrimaryPinkVariant
                             )
                             JejakRpChip(
-                                label = "Rate: ${String.format(Locale.US, "%.1f", savingRate)}% 🚀",
+                                label = when {
+                                    netCashflow < 0L -> "Defisit ⚠️"
+                                    totalIncome == 0L -> "Rate: 0.0%"
+                                    else -> "Rate: ${String.format(Locale.US, "%.1f", savingRate)}% 🚀"
+                                },
                                 selected = true,
-                                selectedColor = SurfaceWhite,
-                                selectedTextColor = InkBlack,
+                                selectedColor = if (netCashflow < 0L) ErrorCoral else SurfaceWhite,
+                                selectedTextColor = if (netCashflow < 0L) OnErrorCoral else InkBlack,
                                 shadowOffset = 1.5.dp
                             )
                         }
@@ -458,7 +463,7 @@ fun ReportScreen(
                         Surface(
                             shape = RoundedCornerShape(50),
                             color = ErrorCoral,
-                            border = BorderStroke(1.dp, InkBlack)
+                            border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.35f))
                         ) {
                             Text(
                                 text = "Total Rp ${formatCompactMillions(totalExpense)}",
@@ -505,30 +510,21 @@ fun ReportScreen(
                                     }
                                 }
 
-                                Box(modifier = Modifier.padding(end = 1.dp, bottom = 1.dp)) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(14.dp)
-                                            .offset(x = 1.dp, y = 1.dp)
-                                            .background(InkBlack, RoundedCornerShape(50))
-                                    )
-                                    Surface(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(14.dp),
-                                        shape = RoundedCornerShape(50),
-                                        color = SurfaceContainer,
-                                        border = BorderStroke(1.5.dp, InkBlack)
-                                    ) {
-                                        Box(modifier = Modifier.fillMaxWidth()) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth(category.percentage / 100f)
-                                                    .fillMaxHeight()
-                                                    .background(category.barColor, RoundedCornerShape(50))
-                                            )
-                                        }
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(14.dp),
+                                    shape = RoundedCornerShape(50),
+                                    color = SurfaceContainer,
+                                    border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.8f))
+                                ) {
+                                    Box(modifier = Modifier.fillMaxWidth()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(category.percentage / 100f)
+                                                .fillMaxHeight()
+                                                .background(category.barColor, RoundedCornerShape(50))
+                                        )
                                     }
                                 }
                             }
@@ -557,32 +553,29 @@ fun ReportScreen(
             }
         } else {
             // Tab Kekayaan & Portofolio
-            val totalAssets = wallets.sumOf { it.balance }
-            item {
-                JejakRpCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = PrimaryPink,
-                    shadowOffset = 4.dp,
-                    cornerRadius = 20.dp,
-                    contentPadding = PaddingValues(18.dp)
-                ) {
-                    Text(
-                        text = "TOTAL SALDO KANTONG SAAT INI",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = PrimaryPinkVariant
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = formatRupiah(totalAssets),
-                        style = MaterialTheme.typography.displaySmall,
-                        color = InkBlack
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Tersebar di ${wallets.size} kantong keuangan aktif",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = OnPrimaryPinkDark
-                    )
+            val totalAssets = (wallets.sumOf { it.balance } + unassignedBalance).coerceAtLeast(0L)
+
+            if (unassignedBalance != 0L) {
+                item {
+                    val share = if (totalAssets > 0) (unassignedBalance.toFloat() / totalAssets).coerceIn(0f, 1f) else 0f
+                    val percent = (share * 100).toInt()
+                    JejakRpCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shadowOffset = 3.dp,
+                        contentPadding = PaddingValues(14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text("Dompet Harian (Saldo Lama)", style = MaterialTheme.typography.titleSmall, color = InkBlack)
+                                Text("Transaksi sebelum pembuatan kantong • $percent%", style = MaterialTheme.typography.bodySmall, color = InkVariant)
+                            }
+                            Text(formatRupiah(unassignedBalance), style = MaterialTheme.typography.titleMedium, color = InkBlack)
+                        }
+                    }
                 }
             }
 
@@ -612,7 +605,7 @@ fun ReportScreen(
                             .height(12.dp),
                         shape = RoundedCornerShape(50),
                         color = SurfaceContainer,
-                        border = BorderStroke(1.5.dp, InkBlack)
+                        border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.8f))
                     ) {
                         Box(modifier = Modifier.fillMaxWidth()) {
                             Box(
@@ -669,13 +662,13 @@ fun ReportScreen(
                                     .clickable { dialogYear = (dialogYear - 1).coerceAtLeast(2000) },
                                 shape = CircleShape,
                                 color = SurfaceWhite,
-                                border = BorderStroke(1.5.dp, InkBlack)
+                                border = BorderStroke(1.dp, OutlineVariant)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Outlined.ChevronLeft,
                                         contentDescription = "Tahun sebelumnya",
-                                        tint = InkBlack,
+                                        tint = PrimaryPlum,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -694,13 +687,13 @@ fun ReportScreen(
                                     .clickable { dialogYear = (dialogYear + 1).coerceAtMost(2100) },
                                 shape = CircleShape,
                                 color = SurfaceWhite,
-                                border = BorderStroke(1.5.dp, InkBlack)
+                                border = BorderStroke(1.dp, OutlineVariant)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Outlined.ChevronRight,
                                         contentDescription = "Tahun berikutnya",
-                                        tint = InkBlack,
+                                        tint = PrimaryPlum,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -826,22 +819,14 @@ private fun ReportSummaryRowCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(modifier = Modifier.padding(end = 2.dp, bottom = 2.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .offset(x = 2.dp, y = 2.dp)
-                            .background(InkBlack, RoundedCornerShape(12.dp))
-                    )
-                    Surface(
-                        modifier = Modifier.size(44.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = SurfaceWhite,
-                        border = BorderStroke(1.5.dp, InkBlack)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(text = emoji, fontSize = 20.sp)
-                        }
+                Surface(
+                    modifier = Modifier.size(44.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = SurfaceWhite,
+                    border = BorderStroke(1.dp, OutlineVariant)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(text = emoji, fontSize = 20.sp)
                     }
                 }
 
@@ -880,7 +865,7 @@ private fun ChartLegendDot(color: Color, label: String) {
             modifier = Modifier.size(11.dp),
             shape = CircleShape,
             color = color,
-            border = BorderStroke(1.dp, InkBlack)
+            border = BorderStroke(1.dp, OutlineVariant)
         ) {}
         Text(
             text = label,
@@ -1001,13 +986,13 @@ private fun NeoBrutalBarChart(points: List<WeeklyTrendPoint>) {
                 val isSelected = selectedBarIndex == index
                 Surface(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(50))
                         .clickable {
                             selectedBarIndex = if (selectedBarIndex == index) null else index
                         },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(50),
                     color = if (isSelected) PrimaryPinkLight else Color.Transparent,
-                    border = if (isSelected) BorderStroke(1.dp, InkBlack) else null
+                    border = if (isSelected) BorderStroke(1.dp, PrimaryPlum.copy(alpha = 0.5f)) else null
                 ) {
                     Text(
                         text = point.label,
@@ -1023,9 +1008,9 @@ private fun NeoBrutalBarChart(points: List<WeeklyTrendPoint>) {
         if (activePoint != null) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = SurfaceWhite,
-                border = BorderStroke(1.5.dp, InkBlack)
+                border = BorderStroke(1.dp, OutlineVariant)
             ) {
                 Row(
                     modifier = Modifier

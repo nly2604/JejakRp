@@ -38,6 +38,8 @@ object DummyFinanceData {
     // TODO: Integrasikan daftar kantong keuangan lokal dari Room Database
     val wallets: List<AccountWallet> = emptyList()
 
+    val walletIconPresets = listOf("💳", "💵", "🏦", "📱", "🐱", "🛍️", "🏠", "💼")
+
     val walletColorOptions = listOf(
         Triple("Biru Langit", SecondarySky, OnSecondarySky),
         Triple("Pink Pastel", PrimaryPinkLight, PrimaryPinkVariant),
@@ -55,7 +57,7 @@ object DummyFinanceData {
         CategoryItem("bills", "Tagihan", "⚡", PrimaryPinkLight),
         CategoryItem("sport", "Olahraga", "🏃", SecondarySkyLight),
         CategoryItem("donation", "Donasi", "🤲", TertiarySageLight),
-        CategoryItem("other", "Lainnya", "➕", PrimaryPinkLight)
+        CategoryItem("other", "Lainnya", "📤", PrimaryPinkLight)
     )
 
     val incomeCategories = listOf(

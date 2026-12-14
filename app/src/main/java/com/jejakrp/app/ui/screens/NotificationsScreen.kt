@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -35,6 +34,7 @@ import com.jejakrp.app.ui.theme.InkBlack
 import com.jejakrp.app.ui.theme.InkVariant
 import com.jejakrp.app.ui.theme.OnPrimaryPinkDark
 import com.jejakrp.app.ui.theme.OutlineMuted
+import com.jejakrp.app.ui.theme.OutlineVariant
 import com.jejakrp.app.ui.theme.PrimaryPink
 import com.jejakrp.app.ui.theme.PrimaryPinkLight
 import com.jejakrp.app.ui.theme.SecondarySkyLight
@@ -46,7 +46,7 @@ fun NotificationsScreen(
     notifications: List<AppNotification>,
     onBackClick: () -> Unit,
     onMarkAllRead: () -> Unit,
-    onToggleRead: (String) -> Unit
+    onMarkRead: (String) -> Unit
 ) {
     val unreadCount = notifications.count { !it.isRead }
 
@@ -113,29 +113,21 @@ fun NotificationsScreen(
                         containerColor = if (notif.isRead) SurfaceWhite else SecondarySkyLight.copy(alpha = 0.7f),
                         shadowOffset = 3.dp,
                         contentPadding = PaddingValues(14.dp),
-                        onClick = { onToggleRead(notif.id) }
+                        onClick = if (notif.isRead) null else ({ onMarkRead(notif.id) })
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.Top
                         ) {
-                            Box(modifier = Modifier.padding(end = 2.dp, bottom = 2.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .offset(x = 2.dp, y = 2.dp)
-                                        .background(InkBlack, CircleShape)
-                                )
-                                Surface(
-                                    modifier = Modifier.size(40.dp),
-                                    shape = CircleShape,
-                                    color = if (notif.isRead) PrimaryPinkLight else PrimaryPink,
-                                    border = BorderStroke(1.5.dp, InkBlack)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(text = notif.emoji, fontSize = 18.sp)
-                                    }
+                            Surface(
+                                modifier = Modifier.size(40.dp),
+                                shape = CircleShape,
+                                color = if (notif.isRead) PrimaryPinkLight else PrimaryPink,
+                                border = BorderStroke(1.dp, OutlineVariant)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(text = notif.emoji, fontSize = 18.sp)
                                 }
                             }
 

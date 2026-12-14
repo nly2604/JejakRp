@@ -1,7 +1,6 @@
 package com.jejakrp.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,13 +42,17 @@ import com.jejakrp.app.ui.theme.ErrorRed
 import com.jejakrp.app.ui.theme.InkBlack
 import com.jejakrp.app.ui.theme.InkVariant
 import com.jejakrp.app.ui.theme.OutlineMuted
+import com.jejakrp.app.ui.theme.OutlineVariant
+import com.jejakrp.app.ui.theme.PastelLavender
 import com.jejakrp.app.ui.theme.PrimaryPink
 import com.jejakrp.app.ui.theme.PrimaryPinkLight
+import com.jejakrp.app.ui.theme.PrimaryPlum
 import com.jejakrp.app.ui.theme.SecondarySky
 import com.jejakrp.app.ui.theme.SecondarySkyLight
 import com.jejakrp.app.ui.theme.SecondaryTeal
 import com.jejakrp.app.ui.theme.SurfaceLow
 import com.jejakrp.app.ui.theme.SurfaceWhite
+import com.jejakrp.app.ui.util.formatRupiah
 import com.jejakrp.app.ui.util.formatSignedRupiah
 
 @Composable
@@ -63,8 +65,14 @@ fun TransactionRow(
     onClick: (() -> Unit)? = null
 ) {
     val isIncome = transaction.type == TransactionType.INCOME
-    val amountColor = if (isIncome) SecondaryTeal else ErrorRed
+    val isTransfer = transaction.type == TransactionType.TRANSFER
+    val amountColor = when {
+        isIncome -> SecondaryTeal
+        isTransfer -> PrimaryPlum
+        else -> ErrorRed
+    }
     val avatarBg = when {
+        isTransfer -> PastelLavender
         isIncome -> if (compactMode) SecondarySkyLight else SecondarySky
         transaction.categoryId == "shopping" -> PrimaryPink
         transaction.categoryId == "transport" && !compactMode -> SecondarySkyLight
@@ -89,25 +97,17 @@ fun TransactionRow(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f)
             ) {
-                Box(modifier = Modifier.padding(end = 2.dp, bottom = 2.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .offset(x = 2.dp, y = 2.dp)
-                            .background(InkBlack, if (compactMode) CircleShape else RoundedCornerShape(14.dp))
-                    )
-                    Surface(
-                        modifier = Modifier.size(42.dp),
-                        shape = if (compactMode) CircleShape else RoundedCornerShape(14.dp),
-                        color = avatarBg,
-                        border = BorderStroke(1.5.dp, InkBlack)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = transaction.emoji,
-                                fontSize = 18.sp
-                            )
-                        }
+                Surface(
+                    modifier = Modifier.size(42.dp),
+                    shape = if (compactMode) CircleShape else RoundedCornerShape(14.dp),
+                    color = avatarBg,
+                    border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.7f))
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = transaction.emoji,
+                            fontSize = 18.sp
+                        )
                     }
                 }
 
@@ -134,14 +134,22 @@ fun TransactionRow(
                             )
                             Text("•", style = MaterialTheme.typography.bodySmall, color = OutlineMuted)
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
+                                shape = RoundedCornerShape(50),
                                 color = SurfaceLow,
-                                border = BorderStroke(1.dp, InkBlack)
+                                border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.75f))
                             ) {
                                 Text(
-                                    text = transaction.walletName,
+                                    text = when {
+                                        transaction.walletName.isBlank() && !transaction.destinationWalletName.isNullOrBlank() ->
+                                            "Target → ${transaction.destinationWalletName}"
+                                        !transaction.destinationWalletName.isNullOrBlank() ->
+                                            "${transaction.walletName} → ${transaction.destinationWalletName}"
+                                        else -> transaction.walletName
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = InkBlack,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                 )
                             }
@@ -153,8 +161,18 @@ fun TransactionRow(
             Spacer(modifier = Modifier.width(8.dp))
 
             Column(horizontalAlignment = Alignment.End) {
+                val amountText = when {
+                    isTransfer && transaction.targetId != null && !transaction.destinationWalletName.isNullOrBlank() ->
+                        "+${formatRupiah(transaction.amount)}"
+                    isTransfer && !transaction.destinationWalletName.isNullOrBlank() ->
+                        formatRupiah(transaction.amount)
+                    isTransfer ->
+                        "-${formatRupiah(transaction.amount)}"
+                    else ->
+                        formatSignedRupiah(transaction.amount, isIncome)
+                }
                 Text(
-                    text = formatSignedRupiah(transaction.amount, isIncome),
+                    text = amountText,
                     style = MaterialTheme.typography.titleMedium,
                     color = amountColor
                 )

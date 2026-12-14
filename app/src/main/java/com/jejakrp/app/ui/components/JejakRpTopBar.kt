@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,13 +26,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.jejakrp.app.R
 import com.jejakrp.app.ui.theme.ErrorRed
-import com.jejakrp.app.ui.theme.InkBlack
+import com.jejakrp.app.ui.theme.OutlineVariant
+import com.jejakrp.app.ui.theme.PrimaryPlum
 import com.jejakrp.app.ui.theme.SurfaceCream
 import com.jejakrp.app.ui.theme.SurfaceWhite
 
@@ -58,73 +58,51 @@ fun JejakRpTopBar(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (showBackButton) {
-                    Box(modifier = Modifier.padding(end = 2.dp, bottom = 2.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .offset(x = 2.dp, y = 2.dp)
-                                .background(InkBlack, CircleShape)
-                        )
-                        Surface(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onBackClick),
-                            shape = CircleShape,
-                            color = SurfaceWhite,
-                            border = BorderStroke(1.5.dp, InkBlack)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                    contentDescription = "Kembali",
-                                    tint = InkBlack,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                    Surface(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onBackClick),
+                        shape = CircleShape,
+                        color = SurfaceWhite,
+                        border = BorderStroke(1.dp, OutlineVariant)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                contentDescription = "Kembali",
+                                tint = PrimaryPlum,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                 }
 
-                Box(modifier = Modifier.padding(end = 1.5.dp, bottom = 1.5.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .offset(x = 1.5.dp, y = 1.5.dp)
-                            .background(InkBlack, RoundedCornerShape(10.dp))
+                Surface(
+                    modifier = Modifier.size(34.dp),
+                    shape = RoundedCornerShape(11.dp),
+                    border = BorderStroke(1.dp, OutlineVariant)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.logo_jejakrp),
+                        contentDescription = "JejakRp",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
                     )
-                    Surface(
-                        modifier = Modifier.size(34.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.5.dp, InkBlack)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.logo_jejakrp),
-                            contentDescription = "JejakRp",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
                 }
 
                 Spacer(modifier = Modifier.width(10.dp))
 
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = InkBlack
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    color = PrimaryPlum
                 )
             }
 
             if (onNotificationsClick != null) {
-                Box(modifier = Modifier.padding(end = 2.dp, bottom = 2.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .offset(x = 2.dp, y = 2.dp)
-                            .background(InkBlack, CircleShape)
-                    )
+                Box {
                     Surface(
                         modifier = Modifier
                             .size(36.dp)
@@ -132,13 +110,13 @@ fun JejakRpTopBar(
                             .clickable(onClick = onNotificationsClick),
                         shape = CircleShape,
                         color = SurfaceWhite,
-                        border = BorderStroke(1.5.dp, InkBlack)
+                        border = BorderStroke(1.dp, OutlineVariant)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Outlined.Notifications,
                                 contentDescription = "Notifikasi",
-                                tint = InkBlack,
+                                tint = PrimaryPlum,
                                 modifier = Modifier.size(18.dp)
                             )
                         }

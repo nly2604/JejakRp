@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -49,6 +48,8 @@ import com.jejakrp.app.ui.theme.OnErrorCoral
 import com.jejakrp.app.ui.theme.OnPrimaryPinkDark
 import com.jejakrp.app.ui.theme.OnSecondarySky
 import com.jejakrp.app.ui.theme.OutlineMuted
+import com.jejakrp.app.ui.theme.OutlineVariant
+import com.jejakrp.app.ui.theme.PastelLavender
 import com.jejakrp.app.ui.theme.PrimaryPinkLight
 import com.jejakrp.app.ui.theme.PrimaryPlum
 import com.jejakrp.app.ui.theme.SecondarySky
@@ -64,7 +65,8 @@ import java.util.Locale
 private enum class TransactionFilter {
     ALL,
     INCOME,
-    EXPENSE
+    EXPENSE,
+    TRANSFER
 }
 
 @Composable
@@ -91,8 +93,12 @@ fun TransactionsScreen(
     }
     val availableMonths = remember(transactions) {
         listOf("Semua Bulan") + transactions
+            .sortedByDescending { it.createdAtMillis }
             .map { monthFormatter.format(Date(it.createdAtMillis)) }
             .distinct()
+    }
+    if (selectedMonth !in availableMonths) {
+        selectedMonth = "Semua Bulan"
     }
 
     val filteredTransactions = remember(
@@ -107,6 +113,7 @@ fun TransactionsScreen(
                 TransactionFilter.ALL -> true
                 TransactionFilter.INCOME -> tx.type == TransactionType.INCOME
                 TransactionFilter.EXPENSE -> tx.type == TransactionType.EXPENSE
+                TransactionFilter.TRANSFER -> tx.type == TransactionType.TRANSFER
             }
             val matchesCategory = selectedCategoryFilter == null || tx.categoryName == selectedCategoryFilter
             val matchesMonth = selectedMonth == "Semua Bulan" ||
@@ -115,6 +122,7 @@ fun TransactionsScreen(
                 tx.title.contains(searchQuery, ignoreCase = true) ||
                 tx.categoryName.contains(searchQuery, ignoreCase = true) ||
                 tx.walletName.contains(searchQuery, ignoreCase = true) ||
+                tx.destinationWalletName.orEmpty().contains(searchQuery, ignoreCase = true) ||
                 tx.note.contains(searchQuery, ignoreCase = true)
             matchesFilter && matchesCategory && matchesMonth && matchesSearch
         }.sortedByDescending { it.createdAtMillis }
@@ -208,6 +216,17 @@ fun TransactionsScreen(
                 }
                 item {
                     JejakRpChip(
+                        label = "Pindah Saldo 🔄",
+                        selected = selectedFilter == TransactionFilter.TRANSFER,
+                        onClick = { selectedFilter = TransactionFilter.TRANSFER },
+                        selectedColor = InkBlack,
+                        selectedTextColor = SurfaceWhite,
+                        unselectedColor = PastelLavender,
+                        unselectedTextColor = InkBlack
+                    )
+                }
+                item {
+                    JejakRpChip(
                         label = "$selectedMonth 📅",
                         selected = false,
                         onClick = { showMonthDialog = true },
@@ -282,25 +301,17 @@ fun TransactionsScreen(
                                 )
                             }
 
-                            Box(modifier = Modifier.padding(end = 1.dp, bottom = 1.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .matchParentSize()
-                                        .offset(x = 1.dp, y = 1.dp)
-                                        .background(InkBlack, RoundedCornerShape(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = SurfaceWhite,
+                                border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.85f))
+                            ) {
+                                Text(
+                                    text = "${itemsInGroup.size} Pos",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PrimaryPlum,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                                 )
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = SurfaceWhite,
-                                    border = BorderStroke(1.5.dp, InkBlack)
-                                ) {
-                                    Text(
-                                        text = "${itemsInGroup.size} Pos",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = InkBlack,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
-                                }
                             }
                         }
 
@@ -324,7 +335,7 @@ fun TransactionsScreen(
                     TransactionRow(
                         transaction = transaction,
                         compactMode = false,
-                        onEditClick = { onEditTransaction(transaction) },
+                        onEditClick = if (transaction.type == TransactionType.TRANSFER) null else ({ onEditTransaction(transaction) }),
                         onDeleteClick = { deletingTransaction = transaction }
                     )
                 }
@@ -416,7 +427,16 @@ fun TransactionsScreen(
             },
             text = {
                 Text(
-                    text = "Transaksi \"${tx.title}\" (${formatRupiah(tx.amount)}) akan dihapus dan saldo kantong terkait akan disesuaikan kembali.",
+                    text = when {
+                        tx.type == TransactionType.TRANSFER && tx.targetId != null && !tx.destinationWalletName.isNullOrBlank() ->
+                            "Penarikan tabungan \"${tx.title}\" (${formatRupiah(tx.amount)}) akan dibatalkan, saldo \"${tx.destinationWalletName}\" dan progres target terkait akan disesuaikan kembali."
+                        tx.type == TransactionType.TRANSFER && !tx.destinationWalletName.isNullOrBlank() ->
+                            "Pemindahan saldo \"${tx.title}\" (${formatRupiah(tx.amount)}) akan dibatalkan dan saldo \"${tx.walletName}\" serta \"${tx.destinationWalletName}\" akan disesuaikan kembali."
+                        tx.type == TransactionType.TRANSFER ->
+                            "Pemindahan saldo \"${tx.title}\" (${formatRupiah(tx.amount)}) akan dihapus, saldo kantong dan progres target terkait akan disesuaikan kembali."
+                        else ->
+                            "Transaksi \"${tx.title}\" (${formatRupiah(tx.amount)}) akan dihapus dan saldo kantong terkait akan disesuaikan kembali."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = InkVariant
                 )

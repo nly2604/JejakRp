@@ -8,6 +8,7 @@ import com.jejakrp.app.data.model.AccountWallet
 import com.jejakrp.app.data.model.AppNotification
 import com.jejakrp.app.data.model.CustomCategory
 import com.jejakrp.app.data.model.SavingsTarget
+import com.jejakrp.app.data.model.TargetContribution
 import com.jejakrp.app.data.model.Transaction
 import com.jejakrp.app.data.model.TransactionType
 import org.json.JSONArray
@@ -89,6 +90,9 @@ object FinanceJsonCodec {
                     put("note", tx.note)
                     put("isVerified", tx.isVerified)
                     put("createdAtMillis", tx.createdAtMillis)
+                    if (!tx.targetId.isNullOrBlank()) put("targetId", tx.targetId)
+                    if (!tx.targetContributionId.isNullOrBlank()) put("targetContributionId", tx.targetContributionId)
+                    if (!tx.destinationWalletName.isNullOrBlank()) put("destinationWalletName", tx.destinationWalletName)
                 }
             )
         }
@@ -119,7 +123,10 @@ object FinanceJsonCodec {
                             timeLabel = obj.optString("timeLabel"),
                             note = obj.optString("note"),
                             isVerified = obj.optBoolean("isVerified", false),
-                            createdAtMillis = obj.optLong("createdAtMillis", System.currentTimeMillis())
+                            createdAtMillis = obj.optLong("createdAtMillis", System.currentTimeMillis()),
+                            targetId = obj.optString("targetId").takeIf { it.isNotBlank() },
+                            targetContributionId = obj.optString("targetContributionId").takeIf { it.isNotBlank() },
+                            destinationWalletName = obj.optString("destinationWalletName").takeIf { it.isNotBlank() }
                         )
                     )
                 }
@@ -130,6 +137,21 @@ object FinanceJsonCodec {
     fun encodeTargets(targets: List<SavingsTarget>): String {
         val array = JSONArray()
         targets.forEach { t ->
+            val contributionsArray = JSONArray()
+            t.contributions.forEach { c ->
+                contributionsArray.put(
+                    JSONObject().apply {
+                        put("id", c.id)
+                        put("amount", c.amount)
+                        if (!c.sourceWalletName.isNullOrBlank()) {
+                            put("sourceWalletName", c.sourceWalletName)
+                        }
+                        put("createdAtMillis", c.createdAtMillis)
+                        if (c.isWithdrawal) put("isWithdrawal", true)
+                        if (c.note.isNotBlank()) put("note", c.note)
+                    }
+                )
+            }
             array.put(
                 JSONObject().apply {
                     put("id", t.id)
@@ -139,6 +161,7 @@ object FinanceJsonCodec {
                     put("targetAmount", t.targetAmount)
                     put("deadlineLabel", t.deadlineLabel)
                     put("accentColor", t.accentColor.toArgb())
+                    put("contributions", contributionsArray)
                 }
             )
         }
@@ -152,6 +175,26 @@ object FinanceJsonCodec {
             buildList {
                 for (i in 0 until array.length()) {
                     val obj = array.getJSONObject(i)
+                    val contributionsJson = obj.optJSONArray("contributions")
+                    val contributions = if (contributionsJson != null) {
+                        buildList {
+                            for (j in 0 until contributionsJson.length()) {
+                                val cObj = contributionsJson.getJSONObject(j)
+                                add(
+                                    TargetContribution(
+                                        id = cObj.optString("id"),
+                                        amount = cObj.optLong("amount"),
+                                        sourceWalletName = cObj.optString("sourceWalletName").takeIf { it.isNotBlank() },
+                                        createdAtMillis = cObj.optLong("createdAtMillis", System.currentTimeMillis()),
+                                        isWithdrawal = cObj.optBoolean("isWithdrawal", false),
+                                        note = cObj.optString("note", "")
+                                    )
+                                )
+                            }
+                        }
+                    } else {
+                        emptyList()
+                    }
                     add(
                         SavingsTarget(
                             id = obj.optString("id"),
@@ -160,7 +203,8 @@ object FinanceJsonCodec {
                             currentAmount = obj.optLong("currentAmount"),
                             targetAmount = obj.optLong("targetAmount"),
                             deadlineLabel = obj.optString("deadlineLabel"),
-                            accentColor = Color(obj.optInt("accentColor"))
+                            accentColor = Color(obj.optInt("accentColor")),
+                            contributions = contributions
                         )
                     )
                 }
