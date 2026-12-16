@@ -11,12 +11,13 @@ private val indonesiaLocale = Locale.forLanguageTag("id-ID")
 
 fun formatRupiah(amount: Long): String {
     val formatter = NumberFormat.getNumberInstance(indonesiaLocale)
-    return "Rp ${formatter.format(amount)}"
+    val absFormatted = formatter.format(kotlin.math.abs(amount))
+    return if (amount < 0L) "-Rp $absFormatted" else "Rp $absFormatted"
 }
 
 fun formatSignedRupiah(amount: Long, isIncome: Boolean): String {
     val prefix = if (isIncome) "+" else "-"
-    return "$prefix${formatRupiah(amount)}"
+    return "$prefix${formatRupiah(kotlin.math.abs(amount))}"
 }
 
 fun formatCompactMillions(amount: Long): String {

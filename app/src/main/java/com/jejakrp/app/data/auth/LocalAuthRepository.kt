@@ -8,7 +8,7 @@ import java.security.SecureRandom
 
 data class UserSession(
     val name: String,
-    val email: String,
+    val username: String,
     val avatarEmoji: String = DEFAULT_AVATAR_EMOJI
 ) {
     companion object {
@@ -18,7 +18,7 @@ data class UserSession(
 
 data class StoredAccount(
     val name: String,
-    val email: String,
+    val username: String,
     val passwordHash: String,
     val avatarEmoji: String = UserSession.DEFAULT_AVATAR_EMOJI
 )
@@ -46,13 +46,14 @@ data class PinLockoutUpdate(
  * Validasi dan logika autentikasi lokal murni agar mudah diuji di unit test.
  */
 object AuthLogic {
-    private val EMAIL_REGEX = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
-
     private val secureRandom = SecureRandom()
 
-    fun normalizeEmail(email: String): String = email.trim().lowercase()
+    fun normalizeUsername(username: String): String = username.trim().lowercase()
 
-    fun isValidEmail(email: String): Boolean = EMAIL_REGEX.matches(email.trim())
+    fun isValidUsername(username: String): Boolean {
+        val clean = username.trim()
+        return clean.length >= 3 && !clean.contains('\n') && !clean.contains('\r')
+    }
 
     const val MAX_PIN_ATTEMPTS = 3
     const val PIN_LOCKOUT_DURATION_MS = 60_000L
@@ -154,19 +155,17 @@ object AuthLogic {
 
     fun registerAccount(
         existingAccounts: List<StoredAccount>,
-        name: String,
-        email: String,
+        username: String,
         password: String,
-        confirmPassword: String
+        confirmPassword: String,
+        displayName: String = username
     ): Pair<AuthResult, List<StoredAccount>> {
-        val cleanName = name.trim()
-        val cleanEmail = normalizeEmail(email)
+        val cleanUsername = username.trim()
+        val normalizedUsername = normalizeUsername(cleanUsername)
+        val cleanDisplayName = displayName.trim().ifBlank { cleanUsername }
 
-        if (cleanName.isEmpty()) {
-            return AuthResult.Error("Nama lengkap wajib diisi.") to existingAccounts
-        }
-        if (!isValidEmail(cleanEmail)) {
-            return AuthResult.Error("Masukkan alamat email yang valid.") to existingAccounts
+        if (!isValidUsername(cleanUsername)) {
+            return AuthResult.Error("Nama pengguna minimal 3 karakter.") to existingAccounts
         }
         if (password.length < 6) {
             return AuthResult.Error("Kata sandi minimal 6 karakter.") to existingAccounts
@@ -174,32 +173,32 @@ object AuthLogic {
         if (password != confirmPassword) {
             return AuthResult.Error("Konfirmasi kata sandi tidak cocok.") to existingAccounts
         }
-        if (existingAccounts.any { normalizeEmail(it.email) == cleanEmail }) {
-            return AuthResult.Error("Email sudah terdaftar. Silakan masuk.") to existingAccounts
+        if (existingAccounts.any { normalizeUsername(it.username) == normalizedUsername }) {
+            return AuthResult.Error("Nama pengguna sudah terdaftar. Silakan masuk.") to existingAccounts
         }
 
         val newAccount = StoredAccount(
-            name = cleanName,
-            email = cleanEmail,
+            name = cleanDisplayName,
+            username = cleanUsername,
             passwordHash = hashPassword(password)
         )
         val updated = existingAccounts + newAccount
-        return AuthResult.Success(UserSession(name = cleanName, email = cleanEmail)) to updated
+        return AuthResult.Success(UserSession(name = cleanDisplayName, username = cleanUsername)) to updated
     }
 
     fun authenticate(
         existingAccounts: List<StoredAccount>,
-        email: String,
+        username: String,
         password: String
     ): AuthResult {
-        val cleanEmail = normalizeEmail(email)
-        if (cleanEmail.isEmpty() || password.isEmpty()) {
-            return AuthResult.Error("Masukkan email dan kata sandi terlebih dahulu.")
+        val cleanUsername = normalizeUsername(username)
+        if (cleanUsername.isEmpty() || password.isEmpty()) {
+            return AuthResult.Error("Masukkan nama pengguna dan kata sandi terlebih dahulu.")
         }
-        if (!isValidEmail(cleanEmail)) {
-            return AuthResult.Error("Format email tidak valid.")
+        if (!isValidUsername(username)) {
+            return AuthResult.Error("Nama pengguna minimal 3 karakter.")
         }
-        val account = existingAccounts.find { normalizeEmail(it.email) == cleanEmail }
+        val account = existingAccounts.find { normalizeUsername(it.username) == cleanUsername }
             ?: return AuthResult.Error("Akun belum terdaftar. Silakan buat akun terlebih dahulu.")
 
         if (!verifySecret(password, account.passwordHash)) {
@@ -208,7 +207,7 @@ object AuthLogic {
         return AuthResult.Success(
             UserSession(
                 name = account.name,
-                email = account.email,
+                username = account.username,
                 avatarEmoji = account.avatarEmoji
             )
         )
@@ -216,17 +215,17 @@ object AuthLogic {
 
     fun resetAccountPassword(
         existingAccounts: List<StoredAccount>,
-        email: String,
+        username: String,
         newPassword: String,
         confirmPassword: String
     ): Pair<AuthResult?, List<StoredAccount>> {
-        val cleanEmail = normalizeEmail(email)
-        if (!isValidEmail(cleanEmail)) {
-            return AuthResult.Error("Masukkan alamat email yang valid.") to existingAccounts
+        val cleanUsername = normalizeUsername(username)
+        if (!isValidUsername(username)) {
+            return AuthResult.Error("Nama pengguna minimal 3 karakter.") to existingAccounts
         }
-        val index = existingAccounts.indexOfFirst { normalizeEmail(it.email) == cleanEmail }
+        val index = existingAccounts.indexOfFirst { normalizeUsername(it.username) == cleanUsername }
         if (index < 0) {
-            return AuthResult.Error("Email belum terdaftar di perangkat ini.") to existingAccounts
+            return AuthResult.Error("Nama pengguna belum terdaftar di perangkat ini.") to existingAccounts
         }
         if (newPassword.length < 6) {
             return AuthResult.Error("Kata sandi baru minimal 6 karakter.") to existingAccounts
@@ -241,7 +240,7 @@ object AuthLogic {
         return AuthResult.Success(
             UserSession(
                 name = target.name,
-                email = target.email,
+                username = target.username,
                 avatarEmoji = target.avatarEmoji
             )
         ) to updatedList
@@ -249,13 +248,13 @@ object AuthLogic {
 
     fun changeAccountPassword(
         existingAccounts: List<StoredAccount>,
-        email: String,
+        username: String,
         oldPassword: String,
         newPassword: String,
         confirmPassword: String
     ): Pair<AuthResult, List<StoredAccount>> {
-        val cleanEmail = normalizeEmail(email)
-        val target = existingAccounts.firstOrNull { normalizeEmail(it.email) == cleanEmail }
+        val cleanUsername = normalizeUsername(username)
+        val target = existingAccounts.firstOrNull { normalizeUsername(it.username) == cleanUsername }
             ?: return AuthResult.Error("Akun tidak ditemukan.") to existingAccounts
 
         if (oldPassword.isEmpty() || !verifySecret(oldPassword, target.passwordHash)) {
@@ -272,7 +271,7 @@ object AuthLogic {
         }
 
         val updated = existingAccounts.map { account ->
-            if (normalizeEmail(account.email) == cleanEmail) {
+            if (normalizeUsername(account.username) == cleanUsername) {
                 account.copy(passwordHash = hashPassword(newPassword))
             } else {
                 account
@@ -281,7 +280,7 @@ object AuthLogic {
         return AuthResult.Success(
             UserSession(
                 name = target.name,
-                email = target.email,
+                username = target.username,
                 avatarEmoji = target.avatarEmoji
             )
         ) to updated
@@ -289,22 +288,22 @@ object AuthLogic {
 
     fun deleteAccount(
         existingAccounts: List<StoredAccount>,
-        email: String,
+        username: String,
         password: String
     ): Pair<AuthResult, List<StoredAccount>> {
-        val cleanEmail = normalizeEmail(email)
-        val target = existingAccounts.firstOrNull { normalizeEmail(it.email) == cleanEmail }
+        val cleanUsername = normalizeUsername(username)
+        val target = existingAccounts.firstOrNull { normalizeUsername(it.username) == cleanUsername }
             ?: return AuthResult.Error("Akun tidak ditemukan.") to existingAccounts
 
         if (password.isEmpty() || !verifySecret(password, target.passwordHash)) {
             return AuthResult.Error("Kata sandi yang Anda masukkan salah.") to existingAccounts
         }
 
-        val remaining = existingAccounts.filterNot { normalizeEmail(it.email) == cleanEmail }
+        val remaining = existingAccounts.filterNot { normalizeUsername(it.username) == cleanUsername }
         return AuthResult.Success(
             UserSession(
                 name = target.name,
-                email = target.email,
+                username = target.username,
                 avatarEmoji = target.avatarEmoji
             )
         ) to remaining
@@ -322,50 +321,54 @@ class LocalAuthRepository(context: Context) {
         val isLoggedIn = prefs.getBoolean(KEY_IS_LOGGED_IN, false)
         if (!isLoggedIn) return null
         val name = prefs.getString(KEY_ACTIVE_NAME, "").orEmpty().trim()
-        val email = prefs.getString(KEY_ACTIVE_EMAIL, "").orEmpty().trim()
+        val username = prefs.getString(KEY_ACTIVE_USERNAME, null)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: prefs.getString(KEY_ACTIVE_EMAIL, "").orEmpty().trim()
         val avatar = prefs.getString(KEY_ACTIVE_AVATAR, UserSession.DEFAULT_AVATAR_EMOJI)
             .orEmpty()
             .ifBlank { UserSession.DEFAULT_AVATAR_EMOJI }
-        if (name.isEmpty() || email.isEmpty()) return null
-        return UserSession(name = name, email = email, avatarEmoji = avatar)
+        if (name.isEmpty() || username.isEmpty()) return null
+        return UserSession(name = name, username = username, avatarEmoji = avatar)
     }
 
     fun hasRegisteredAccount(): Boolean = loadAccounts().isNotEmpty()
 
-    fun isEmailRegistered(email: String): Boolean {
-        val clean = AuthLogic.normalizeEmail(email)
+    fun isUsernameRegistered(username: String): Boolean {
+        val clean = AuthLogic.normalizeUsername(username)
         if (clean.isEmpty()) return false
-        return loadAccounts().any { AuthLogic.normalizeEmail(it.email) == clean }
+        return loadAccounts().any { AuthLogic.normalizeUsername(it.username) == clean }
     }
 
-    fun updateProfile(email: String, newName: String, newAvatarEmoji: String): UserSession? {
-        val cleanEmail = AuthLogic.normalizeEmail(email)
+    fun updateProfile(username: String, newName: String, newAvatarEmoji: String): UserSession? {
+        val cleanUsernameKey = AuthLogic.normalizeUsername(username)
         val cleanName = newName.trim()
         val cleanAvatar = newAvatarEmoji.trim().ifBlank { UserSession.DEFAULT_AVATAR_EMOJI }
-        if (cleanEmail.isEmpty() || cleanName.isEmpty()) return null
+        if (cleanUsernameKey.isEmpty() || cleanName.isEmpty()) return null
 
         val accounts = loadAccounts().toMutableList()
-        val idx = accounts.indexOfFirst { AuthLogic.normalizeEmail(it.email) == cleanEmail }
-        if (idx >= 0) {
+        val idx = accounts.indexOfFirst { AuthLogic.normalizeUsername(it.username) == cleanUsernameKey }
+        val resolvedUsername = if (idx >= 0) {
             accounts[idx] = accounts[idx].copy(name = cleanName, avatarEmoji = cleanAvatar)
             saveAccounts(accounts)
+            accounts[idx].username
+        } else {
+            username.trim()
         }
-        val session = UserSession(name = cleanName, email = cleanEmail, avatarEmoji = cleanAvatar)
+        val session = UserSession(name = cleanName, username = resolvedUsername, avatarEmoji = cleanAvatar)
         saveActiveSession(session)
         return session
     }
 
     fun register(
-        name: String,
-        email: String,
+        username: String,
         password: String,
         confirmPassword: String
     ): AuthResult {
         val currentAccounts = loadAccounts()
         val (result, updatedAccounts) = AuthLogic.registerAccount(
             existingAccounts = currentAccounts,
-            name = name,
-            email = email,
+            username = username,
             password = password,
             confirmPassword = confirmPassword
         )
@@ -376,10 +379,10 @@ class LocalAuthRepository(context: Context) {
         return result
     }
 
-    fun login(email: String, password: String): AuthResult {
+    fun login(username: String, password: String): AuthResult {
         val result = AuthLogic.authenticate(
             existingAccounts = loadAccounts(),
-            email = email,
+            username = username,
             password = password
         )
         if (result is AuthResult.Success) {
@@ -388,11 +391,11 @@ class LocalAuthRepository(context: Context) {
         return result
     }
 
-    fun resetPassword(email: String, newPassword: String, confirmPassword: String): AuthResult {
+    fun resetPassword(username: String, newPassword: String, confirmPassword: String): AuthResult {
         val currentAccounts = loadAccounts()
         val (result, updatedAccounts) = AuthLogic.resetAccountPassword(
             existingAccounts = currentAccounts,
-            email = email,
+            username = username,
             newPassword = newPassword,
             confirmPassword = confirmPassword
         )
@@ -407,19 +410,20 @@ class LocalAuthRepository(context: Context) {
         prefs.edit()
             .putBoolean(KEY_IS_LOGGED_IN, false)
             .remove(KEY_ACTIVE_NAME)
+            .remove(KEY_ACTIVE_USERNAME)
             .remove(KEY_ACTIVE_EMAIL)
             .remove(KEY_ACTIVE_AVATAR)
             .apply()
     }
 
-    fun hasAppPin(email: String): Boolean {
-        val clean = AuthLogic.normalizeEmail(email)
+    fun hasAppPin(username: String): Boolean {
+        val clean = AuthLogic.normalizeUsername(username)
         if (clean.isEmpty()) return false
         return !prefs.getString(pinHashKey(clean), null).isNullOrBlank()
     }
 
-    fun saveAppPin(email: String, pin: String, enableDeviceLock: Boolean): Boolean {
-        val clean = AuthLogic.normalizeEmail(email)
+    fun saveAppPin(username: String, pin: String, enableDeviceLock: Boolean): Boolean {
+        val clean = AuthLogic.normalizeUsername(username)
         if (clean.isEmpty() || !AuthLogic.isValidPin(pin)) return false
         prefs.edit()
             .putString(pinHashKey(clean), AuthLogic.hashPassword(pin))
@@ -429,28 +433,28 @@ class LocalAuthRepository(context: Context) {
         return true
     }
 
-    fun verifyAppPin(email: String, pin: String): Boolean {
-        val clean = AuthLogic.normalizeEmail(email)
+    fun verifyAppPin(username: String, pin: String): Boolean {
+        val clean = AuthLogic.normalizeUsername(username)
         val storedHash = prefs.getString(pinHashKey(clean), null) ?: return false
         return AuthLogic.isValidPin(pin) && AuthLogic.verifySecret(pin, storedHash)
     }
 
     fun getPinLockoutRemainingSeconds(
-        email: String,
+        username: String,
         nowMillis: Long = System.currentTimeMillis()
     ): Long {
-        val clean = AuthLogic.normalizeEmail(email)
+        val clean = AuthLogic.normalizeUsername(username)
         if (clean.isEmpty()) return 0L
         val lockoutUntil = prefs.getLong(pinLockoutUntilKey(clean), 0L)
         return AuthLogic.remainingLockoutSeconds(lockoutUntil, nowMillis)
     }
 
     fun recordPinVerificationAttempt(
-        email: String,
+        username: String,
         pin: String,
         nowMillis: Long = System.currentTimeMillis()
     ): PinCheckResult {
-        val clean = AuthLogic.normalizeEmail(email)
+        val clean = AuthLogic.normalizeUsername(username)
         val remainingLockout = getPinLockoutRemainingSeconds(clean, nowMillis)
         if (remainingLockout > 0L) {
             return PinCheckResult.Locked(remainingLockout)
@@ -473,8 +477,8 @@ class LocalAuthRepository(context: Context) {
         }
     }
 
-    fun resetPinFailures(email: String) {
-        val clean = AuthLogic.normalizeEmail(email)
+    fun resetPinFailures(username: String) {
+        val clean = AuthLogic.normalizeUsername(username)
         if (clean.isEmpty()) return
         prefs.edit()
             .remove(pinFailedAttemptsKey(clean))
@@ -483,7 +487,7 @@ class LocalAuthRepository(context: Context) {
     }
 
     fun changePassword(
-        email: String,
+        username: String,
         oldPassword: String,
         newPassword: String,
         confirmPassword: String
@@ -491,7 +495,7 @@ class LocalAuthRepository(context: Context) {
         val accounts = loadAccounts()
         val (result, updatedAccounts) = AuthLogic.changeAccountPassword(
             existingAccounts = accounts,
-            email = email,
+            username = username,
             oldPassword = oldPassword,
             newPassword = newPassword,
             confirmPassword = confirmPassword
@@ -502,38 +506,41 @@ class LocalAuthRepository(context: Context) {
         return result
     }
 
-    fun deleteAccount(email: String, password: String): AuthResult {
-        val clean = AuthLogic.normalizeEmail(email)
+    fun deleteAccount(username: String, password: String): AuthResult {
+        val clean = AuthLogic.normalizeUsername(username)
         val accounts = loadAccounts()
         val (result, remainingAccounts) = AuthLogic.deleteAccount(
             existingAccounts = accounts,
-            email = clean,
+            username = clean,
             password = password
         )
         if (result is AuthResult.Success) {
             saveAccounts(remainingAccounts)
             clearAppPin(clean)
-            if (AuthLogic.normalizeEmail(prefs.getString(KEY_ACTIVE_EMAIL, "").orEmpty()) == clean) {
+            val activeKey = prefs.getString(KEY_ACTIVE_USERNAME, null)
+                ?.takeIf { it.isNotBlank() }
+                ?: prefs.getString(KEY_ACTIVE_EMAIL, "").orEmpty()
+            if (AuthLogic.normalizeUsername(activeKey) == clean) {
                 logout()
             }
         }
         return result
     }
 
-    fun isDeviceLockEnabled(email: String): Boolean {
-        val clean = AuthLogic.normalizeEmail(email)
+    fun isDeviceLockEnabled(username: String): Boolean {
+        val clean = AuthLogic.normalizeUsername(username)
         if (clean.isEmpty()) return false
         return prefs.getBoolean(deviceLockKey(clean), true)
     }
 
-    fun setDeviceLockEnabled(email: String, enabled: Boolean) {
-        val clean = AuthLogic.normalizeEmail(email)
+    fun setDeviceLockEnabled(username: String, enabled: Boolean) {
+        val clean = AuthLogic.normalizeUsername(username)
         if (clean.isEmpty()) return
         prefs.edit().putBoolean(deviceLockKey(clean), enabled).apply()
     }
 
-    fun clearAppPin(email: String) {
-        val clean = AuthLogic.normalizeEmail(email)
+    fun clearAppPin(username: String) {
+        val clean = AuthLogic.normalizeUsername(username)
         if (clean.isEmpty()) return
         prefs.edit()
             .remove(pinHashKey(clean))
@@ -543,19 +550,20 @@ class LocalAuthRepository(context: Context) {
             .apply()
     }
 
-    private fun pinHashKey(normalizedEmail: String): String = "pin_hash_$normalizedEmail"
+    private fun pinHashKey(normalizedUsername: String): String = "pin_hash_$normalizedUsername"
 
-    private fun deviceLockKey(normalizedEmail: String): String = "device_lock_$normalizedEmail"
+    private fun deviceLockKey(normalizedUsername: String): String = "device_lock_$normalizedUsername"
 
-    private fun pinFailedAttemptsKey(normalizedEmail: String): String = "pin_failed_attempts_$normalizedEmail"
+    private fun pinFailedAttemptsKey(normalizedUsername: String): String = "pin_failed_attempts_$normalizedUsername"
 
-    private fun pinLockoutUntilKey(normalizedEmail: String): String = "pin_lockout_until_$normalizedEmail"
+    private fun pinLockoutUntilKey(normalizedUsername: String): String = "pin_lockout_until_$normalizedUsername"
 
     private fun saveActiveSession(session: UserSession) {
         prefs.edit()
             .putBoolean(KEY_IS_LOGGED_IN, true)
             .putString(KEY_ACTIVE_NAME, session.name)
-            .putString(KEY_ACTIVE_EMAIL, session.email)
+            .putString(KEY_ACTIVE_USERNAME, session.username)
+            .remove(KEY_ACTIVE_EMAIL)
             .putString(KEY_ACTIVE_AVATAR, session.avatarEmoji)
             .apply()
     }
@@ -567,10 +575,11 @@ class LocalAuthRepository(context: Context) {
             buildList {
                 for (i in 0 until array.length()) {
                     val obj = array.getJSONObject(i)
+                    val username = obj.optString("username").ifBlank { obj.optString("email") }
                     add(
                         StoredAccount(
-                            name = obj.optString("name"),
-                            email = obj.optString("email"),
+                            name = obj.optString("name").ifBlank { username },
+                            username = username,
                             passwordHash = obj.optString("passwordHash"),
                             avatarEmoji = obj.optString("avatarEmoji", UserSession.DEFAULT_AVATAR_EMOJI)
                                 .ifBlank { UserSession.DEFAULT_AVATAR_EMOJI }
@@ -587,7 +596,7 @@ class LocalAuthRepository(context: Context) {
             array.put(
                 JSONObject().apply {
                     put("name", acc.name)
-                    put("email", acc.email)
+                    put("username", acc.username)
                     put("passwordHash", acc.passwordHash)
                     put("avatarEmoji", acc.avatarEmoji)
                 }
@@ -600,6 +609,7 @@ class LocalAuthRepository(context: Context) {
         const val PREFS_NAME = "jejakrp_auth_prefs"
         const val KEY_IS_LOGGED_IN = "is_logged_in"
         const val KEY_ACTIVE_NAME = "active_user_name"
+        const val KEY_ACTIVE_USERNAME = "active_username"
         const val KEY_ACTIVE_EMAIL = "active_user_email"
         const val KEY_ACTIVE_AVATAR = "active_user_avatar"
         const val KEY_ACCOUNTS_JSON = "registered_accounts_json"

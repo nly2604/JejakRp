@@ -58,10 +58,12 @@ import com.jejakrp.app.ui.components.JejakRpButton
 import com.jejakrp.app.ui.components.JejakRpCard
 import com.jejakrp.app.ui.components.JejakRpChip
 import com.jejakrp.app.ui.components.JejakRpTextField
+import com.jejakrp.app.ui.components.SegmentedTabs
 import com.jejakrp.app.ui.theme.ErrorCoral
 import com.jejakrp.app.ui.theme.ErrorRed
 import com.jejakrp.app.ui.theme.InkBlack
 import com.jejakrp.app.ui.theme.InkVariant
+import com.jejakrp.app.ui.theme.JejakRpUiStyle
 import com.jejakrp.app.ui.theme.OnErrorCoral
 import com.jejakrp.app.ui.theme.OutlineVariant
 import com.jejakrp.app.ui.theme.PastelButter
@@ -69,22 +71,26 @@ import com.jejakrp.app.ui.theme.PastelMint
 import com.jejakrp.app.ui.theme.PrimaryPink
 import com.jejakrp.app.ui.theme.PrimaryPinkLight
 import com.jejakrp.app.ui.theme.PrimaryPlum
+import com.jejakrp.app.ui.theme.SecondarySky
 import com.jejakrp.app.ui.theme.SecondarySkyLight
 import com.jejakrp.app.ui.theme.SurfaceCream
 import com.jejakrp.app.ui.theme.SurfaceWhite
+import com.jejakrp.app.ui.theme.isBoldUiStyle
 
 private val profileAvatarOptions = listOf("👩🏽", "👨🏽", "🧑🏽‍💻", "👩🏽‍🎓", "🦊", "🐱", "🪙", "😎")
 
 @Composable
 fun ProfileScreen(
     userName: String,
-    userEmail: String,
+    username: String,
     userAvatar: String,
     transactionCount: Int,
     hasAppPin: Boolean,
     deviceLockSupported: Boolean,
     deviceUnlockEnabled: Boolean,
     reminderEnabled: Boolean,
+    currentUiStyle: JejakRpUiStyle = JejakRpUiStyle.SOFT,
+    onChangeUiStyle: (JejakRpUiStyle) -> Unit = {},
     onUpdateProfile: (newName: String, newAvatar: String) -> Unit,
     onSetupOrChangePin: () -> Unit,
     onToggleDeviceUnlock: (Boolean) -> Unit,
@@ -96,6 +102,7 @@ fun ProfileScreen(
     onShowMessage: (String) -> Unit,
     onLogoutClick: () -> Unit
 ) {
+    val isBold = isBoldUiStyle()
     val context = LocalContext.current
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
@@ -134,41 +141,22 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            modifier = Modifier.weight(1f)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Surface(
-                                modifier = Modifier.size(62.dp),
-                                shape = CircleShape,
-                                color = PrimaryPink,
-                                border = BorderStroke(1.5.dp, PrimaryPlum.copy(alpha = 0.45f))
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(text = userAvatar, fontSize = 30.sp)
-                                }
-                            }
-
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = userName,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = InkBlack
-                                )
-                                Text(
-                                    text = userEmail,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = InkVariant
-                                )
-                                JejakRpChip(
-                                    label = dynamicBadge,
-                                    selected = true,
-                                    selectedColor = SecondarySkyLight,
-                                    selectedTextColor = InkBlack,
-                                    shadowOffset = 1.5.dp
-                                )
-                            }
+                            Text(
+                                text = if ("@" in username) username else "@$username",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = InkBlack
+                            )
+                            JejakRpChip(
+                                label = dynamicBadge,
+                                selected = true,
+                                selectedColor = SecondarySkyLight,
+                                selectedTextColor = InkBlack,
+                                shadowOffset = 1.5.dp
+                            )
                         }
 
                         JejakRpChip(
@@ -316,6 +304,47 @@ fun ProfileScreen(
             }
 
             item {
+                JejakRpCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = SurfaceWhite,
+                    shadowOffset = 3.dp,
+                    contentPadding = PaddingValues(14.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column {
+                            Text(
+                                text = "🎨 Tampilan Aplikasi",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = InkBlack
+                            )
+                            Text(
+                                text = if (currentUiStyle == JejakRpUiStyle.BOLD) {
+                                    "Mode Bold: garis tepi tebal dengan bayangan tegas"
+                                } else {
+                                    "Mode Lembut: tampilan bawaan yang ringan dan halus"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InkVariant
+                            )
+                        }
+                        SegmentedTabs(
+                            options = listOf("✨ Lembut", "🖤 Bold"),
+                            selectedIndex = if (currentUiStyle == JejakRpUiStyle.BOLD) 1 else 0,
+                            onSelect = { idx ->
+                                val chosen = if (idx == 1) JejakRpUiStyle.BOLD else JejakRpUiStyle.SOFT
+                                if (chosen != currentUiStyle) {
+                                    onChangeUiStyle(chosen)
+                                }
+                            },
+                            selectedContainerColor = if (currentUiStyle == JejakRpUiStyle.BOLD) PrimaryPink else SecondarySky,
+                            selectedContentColor = InkBlack,
+                            shadowOffset = 2.dp
+                        )
+                    }
+                }
+            }
+
+            item {
                 JejakRpButton(
                     text = "Keluar dari Akun",
                     onClick = { showLogoutConfirmDialog = true },
@@ -361,7 +390,10 @@ fun ProfileScreen(
                 Text("Edit Profil", style = MaterialTheme.typography.titleMedium, color = InkBlack)
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     JejakRpTextField(
                         value = nameInput,
                         onValueChange = { nameInput = it },
@@ -383,8 +415,8 @@ fun ProfileScreen(
                                     shape = RoundedCornerShape(12.dp),
                                     color = if (chosen) PrimaryPinkLight else SurfaceCream,
                                     border = BorderStroke(
-                                        width = if (chosen) 1.5.dp else 1.dp,
-                                        color = if (chosen) PrimaryPlum else OutlineVariant
+                                        width = if (isBold) (if (chosen) 2.dp else 1.5.dp) else (if (chosen) 1.5.dp else 1.dp),
+                                        color = if (isBold) InkBlack else if (chosen) PrimaryPlum else OutlineVariant
                                     )
                                 ) {
                                     Box(
@@ -429,7 +461,7 @@ fun ProfileScreen(
             },
             text = {
                 Text(
-                    text = "Anda perlu masuk kembali menggunakan email dan kata sandi untuk mengakses catatan keuangan Anda.",
+                    text = "Anda perlu masuk kembali menggunakan nama pengguna dan kata sandi untuk mengakses catatan keuangan Anda.",
                     style = MaterialTheme.typography.bodySmall,
                     color = InkVariant
                 )
@@ -560,7 +592,10 @@ fun ProfileScreen(
                 Text("Hapus Akun?", style = MaterialTheme.typography.titleMedium, color = ErrorRed)
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
                         text = "Tindakan ini akan menghapus akun serta seluruh transaksi, kantong keuangan, dan target tabungan Anda di perangkat ini secara permanen.",
                         style = MaterialTheme.typography.bodySmall,
@@ -658,7 +693,10 @@ private fun ProfileMenuCard(
                     modifier = Modifier.size(38.dp),
                     shape = RoundedCornerShape(12.dp),
                     color = badgeColor,
-                    border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.75f))
+                    border = BorderStroke(
+                        width = if (isBoldUiStyle()) 1.5.dp else 1.dp,
+                        color = if (isBoldUiStyle()) InkBlack else OutlineVariant.copy(alpha = 0.75f)
+                    )
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(text = emoji, fontSize = 18.sp)

@@ -74,15 +74,17 @@ import com.jejakrp.app.ui.theme.SecondarySky
 import com.jejakrp.app.ui.theme.SurfaceCream
 import com.jejakrp.app.ui.theme.SurfaceLow
 import com.jejakrp.app.ui.theme.SurfaceWhite
+import com.jejakrp.app.ui.theme.isBoldUiStyle
+import com.jejakrp.app.ui.theme.neoBrutalShadow
 
 @Composable
 fun LoginScreen(
     hasRegisteredAccount: Boolean,
-    onLoginSubmit: (email: String, password: String) -> String?,
+    onLoginSubmit: (username: String, password: String) -> String?,
     onNavigateToRegister: () -> Unit,
     onForgotPasswordClick: () -> Unit
 ) {
-    var email by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var passwordFocused by remember { mutableStateOf(false) }
@@ -128,16 +130,16 @@ fun LoginScreen(
         Spacer(modifier = Modifier.height(22.dp))
 
         AuthPillTextField(
-            value = email,
+            value = username,
             onValueChange = {
-                email = it
+                username = it
                 errorMessage = null
             },
-            placeholder = "nama@email.com",
-            leadingEmoji = "✉️",
+            placeholder = "Nama Pengguna",
+            leadingEmoji = "👤",
             isFocusedHighlight = false,
             keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Email,
+                keyboardType = KeyboardType.Text,
                 imeAction = ImeAction.Next
             )
         )
@@ -186,7 +188,7 @@ fun LoginScreen(
             containerColor = PrimaryPlum,
             contentColor = SurfaceWhite,
             onClick = {
-                errorMessage = onLoginSubmit(email, password)
+                errorMessage = onLoginSubmit(username, password)
             }
         )
 
@@ -249,21 +251,29 @@ internal fun AuthCoinHero(
             coverEyes = coverEyes
         )
         if (showBubble) {
-            Surface(
+            val isBold = isBoldUiStyle()
+            Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .offset(x = (-68).dp, y = 18.dp),
-                shape = RoundedCornerShape(50),
-                color = SurfaceWhite,
-                border = BorderStroke(1.5.dp, OutlineVariant),
-                shadowElevation = 2.dp
+                    .offset(x = (-68).dp, y = 18.dp)
+                    .then(if (isBold) Modifier.neoBrutalShadow(2.dp, isPill = true) else Modifier)
             ) {
-                Text(
-                    text = bubbleText,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = PrimaryPlum,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = SurfaceWhite,
+                    border = BorderStroke(
+                        width = if (isBold) 2.dp else 1.5.dp,
+                        color = if (isBold) InkBlack else OutlineVariant
+                    ),
+                    shadowElevation = if (isBold) 0.dp else 2.dp
+                ) {
+                    Text(
+                        text = bubbleText,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if (isBold) InkBlack else PrimaryPlum,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
             }
         }
     }
@@ -281,20 +291,27 @@ internal fun AuthPillTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     trailingIcon: (@Composable () -> Unit)? = null
 ) {
+    val isBold = isBoldUiStyle()
     var localFocused by remember { mutableStateOf(false) }
     val active = isFocusedHighlight || localFocused
     val shape = RoundedCornerShape(50)
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = shape,
-        color = if (active) SurfaceWhite else SurfaceLow,
-        border = if (active) {
-            BorderStroke(1.5.dp, PrimaryPlum)
-        } else {
-            BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.7f))
-        }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (isBold) Modifier.neoBrutalShadow(2.5.dp, isPill = true) else Modifier),
+        propagateMinConstraints = true
     ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = shape,
+            color = if (isBold || active) SurfaceWhite else SurfaceLow,
+            border = when {
+                isBold -> BorderStroke(if (active) 2.4.dp else 2.dp, InkBlack)
+                active -> BorderStroke(1.5.dp, PrimaryPlum)
+                else -> BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.7f))
+            }
+        ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -332,6 +349,7 @@ internal fun AuthPillTextField(
                 trailingIcon()
             }
         }
+        }
     }
 }
 
@@ -342,40 +360,52 @@ internal fun AuthPrimaryPillButton(
     contentColor: Color,
     onClick: () -> Unit
 ) {
+    val isBold = isBoldUiStyle()
     val shape = RoundedCornerShape(50)
-    Surface(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 50.dp)
-            .clip(shape)
-            .clickable(onClick = onClick),
-        shape = shape,
-        color = containerColor,
-        border = BorderStroke(1.5.dp, InkBlack)
+            .then(if (isBold) Modifier.neoBrutalShadow(3.5.dp, isPill = true) else Modifier),
+        propagateMinConstraints = true
     ) {
-        Box(
-            modifier = Modifier.padding(vertical = 14.dp),
-            contentAlignment = Alignment.Center
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 50.dp)
+                .clip(shape)
+                .clickable(onClick = onClick),
+            shape = shape,
+            color = containerColor,
+            border = BorderStroke(if (isBold) 2.dp else 1.5.dp, InkBlack)
         ) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp
-                ),
-                color = contentColor
-            )
+            Box(
+                modifier = Modifier.padding(vertical = 14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    ),
+                    color = contentColor
+                )
+            }
         }
     }
 }
 
 @Composable
 internal fun AuthErrorBanner(message: String) {
+    val isBold = isBoldUiStyle()
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(50),
         color = ErrorCoral,
-        border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.45f))
+        border = BorderStroke(
+            width = if (isBold) 1.8.dp else 1.dp,
+            color = if (isBold) InkBlack else ErrorRed.copy(alpha = 0.45f)
+        )
     ) {
         Text(
             text = message,

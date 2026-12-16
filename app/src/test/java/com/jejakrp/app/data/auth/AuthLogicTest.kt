@@ -10,7 +10,7 @@ class AuthLogicTest {
     fun authenticate_failsWhenNoAccountsRegistered() {
         val result = AuthLogic.authenticate(
             existingAccounts = emptyList(),
-            email = "budi@example.com",
+            username = "budi123",
             password = "password123"
         )
         assertTrue(result is AuthResult.Error)
@@ -20,39 +20,44 @@ class AuthLogicTest {
     fun registerAndLogin_succeedsWithMatchingCredentials() {
         val (regResult, accounts) = AuthLogic.registerAccount(
             existingAccounts = emptyList(),
-            name = "Budi Santoso",
-            email = "Budi@Example.com",
+            username = "Budi_Santoso",
             password = "password123",
             confirmPassword = "password123"
         )
         assertTrue(regResult is AuthResult.Success)
         val session = (regResult as AuthResult.Success).session
-        assertEquals("Budi Santoso", session.name)
-        assertEquals("budi@example.com", session.email)
+        assertEquals("Budi_Santoso", session.name)
+        assertEquals("Budi_Santoso", session.username)
 
         val loginResult = AuthLogic.authenticate(
             existingAccounts = accounts,
-            email = "budi@example.com",
+            username = "budi_santoso",
             password = "password123"
         )
         assertTrue(loginResult is AuthResult.Success)
-        assertEquals("Budi Santoso", (loginResult as AuthResult.Success).session.name)
+        assertEquals("Budi_Santoso", (loginResult as AuthResult.Success).session.name)
     }
 
     @Test
-    fun register_rejectsDuplicateEmailAndMismatchedPassword() {
+    fun register_rejectsShortOrDuplicateUsernameAndMismatchedPassword() {
+        val shortResult = AuthLogic.registerAccount(
+            existingAccounts = emptyList(),
+            username = "ab",
+            password = "secret123",
+            confirmPassword = "secret123"
+        ).first
+        assertTrue(shortResult is AuthResult.Error)
+
         val (_, accounts) = AuthLogic.registerAccount(
             existingAccounts = emptyList(),
-            name = "Siti",
-            email = "siti@example.com",
+            username = "siti99",
             password = "secret123",
             confirmPassword = "secret123"
         )
 
         val duplicateResult = AuthLogic.registerAccount(
             existingAccounts = accounts,
-            name = "Siti Dua",
-            email = "SITI@example.com",
+            username = "SITI99",
             password = "secret123",
             confirmPassword = "secret123"
         ).first
@@ -60,8 +65,7 @@ class AuthLogicTest {
 
         val mismatchResult = AuthLogic.registerAccount(
             existingAccounts = accounts,
-            name = "Andi",
-            email = "andi@example.com",
+            username = "andi01",
             password = "secret123",
             confirmPassword = "different"
         ).first
@@ -72,15 +76,14 @@ class AuthLogicTest {
     fun authenticate_rejectsWrongPassword() {
         val (_, accounts) = AuthLogic.registerAccount(
             existingAccounts = emptyList(),
-            name = "Rina",
-            email = "rina@example.com",
+            username = "rina_ok",
             password = "password123",
             confirmPassword = "password123"
         )
 
         val result = AuthLogic.authenticate(
             existingAccounts = accounts,
-            email = "rina@example.com",
+            username = "rina_ok",
             password = "wrongpassword"
         )
         assertTrue(result is AuthResult.Error)
@@ -136,15 +139,14 @@ class AuthLogicTest {
     fun changeAccountPassword_verifiesOldPasswordAndUpdates() {
         val (_, accounts) = AuthLogic.registerAccount(
             existingAccounts = emptyList(),
-            name = "Budi",
-            email = "budi@example.com",
+            username = "budi",
             password = "oldpass123",
             confirmPassword = "oldpass123"
         )
 
         val wrongOld = AuthLogic.changeAccountPassword(
             existingAccounts = accounts,
-            email = "budi@example.com",
+            username = "budi",
             oldPassword = "wrong",
             newPassword = "newpass123",
             confirmPassword = "newpass123"
@@ -153,30 +155,29 @@ class AuthLogicTest {
 
         val (okResult, updated) = AuthLogic.changeAccountPassword(
             existingAccounts = accounts,
-            email = "budi@example.com",
+            username = "budi",
             oldPassword = "oldpass123",
             newPassword = "newpass123",
             confirmPassword = "newpass123"
         )
         assertTrue(okResult is AuthResult.Success)
-        assertTrue(AuthLogic.authenticate(updated, "budi@example.com", "oldpass123") is AuthResult.Error)
-        assertTrue(AuthLogic.authenticate(updated, "budi@example.com", "newpass123") is AuthResult.Success)
+        assertTrue(AuthLogic.authenticate(updated, "budi", "oldpass123") is AuthResult.Error)
+        assertTrue(AuthLogic.authenticate(updated, "budi", "newpass123") is AuthResult.Success)
     }
 
     @Test
     fun deleteAccount_verifiesPasswordAndRemovesAccount() {
         val (_, accounts) = AuthLogic.registerAccount(
             existingAccounts = emptyList(),
-            name = "Sari",
-            email = "sari@example.com",
+            username = "sari",
             password = "secret123",
             confirmPassword = "secret123"
         )
 
-        val wrongPass = AuthLogic.deleteAccount(accounts, "sari@example.com", "wrong").first
+        val wrongPass = AuthLogic.deleteAccount(accounts, "sari", "wrong").first
         assertTrue(wrongPass is AuthResult.Error)
 
-        val (okDelete, remaining) = AuthLogic.deleteAccount(accounts, "sari@example.com", "secret123")
+        val (okDelete, remaining) = AuthLogic.deleteAccount(accounts, "sari", "secret123")
         assertTrue(okDelete is AuthResult.Success)
         assertEquals(0, remaining.size)
     }
@@ -185,15 +186,14 @@ class AuthLogicTest {
     fun resetAccountPassword_updatesPasswordAndRejectsOldOne() {
         val (_, accounts) = AuthLogic.registerAccount(
             existingAccounts = emptyList(),
-            name = "Dina",
-            email = "dina@example.com",
+            username = "dina",
             password = "oldpassword",
             confirmPassword = "oldpassword"
         )
 
         val unknownResult = AuthLogic.resetAccountPassword(
             existingAccounts = accounts,
-            email = "unknown@example.com",
+            username = "unknown_user",
             newPassword = "newpassword",
             confirmPassword = "newpassword"
         ).first
@@ -201,13 +201,13 @@ class AuthLogicTest {
 
         val (resetResult, updatedAccounts) = AuthLogic.resetAccountPassword(
             existingAccounts = accounts,
-            email = "dina@example.com",
+            username = "dina",
             newPassword = "newpassword",
             confirmPassword = "newpassword"
         )
         assertTrue(resetResult is AuthResult.Success)
-        assertTrue(AuthLogic.authenticate(updatedAccounts, "dina@example.com", "oldpassword") is AuthResult.Error)
-        assertTrue(AuthLogic.authenticate(updatedAccounts, "dina@example.com", "newpassword") is AuthResult.Success)
+        assertTrue(AuthLogic.authenticate(updatedAccounts, "dina", "oldpassword") is AuthResult.Error)
+        assertTrue(AuthLogic.authenticate(updatedAccounts, "dina", "newpassword") is AuthResult.Success)
     }
 
     @Test

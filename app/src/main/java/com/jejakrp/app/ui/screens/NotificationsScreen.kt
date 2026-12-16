@@ -40,6 +40,7 @@ import com.jejakrp.app.ui.theme.PrimaryPinkLight
 import com.jejakrp.app.ui.theme.SecondarySkyLight
 import com.jejakrp.app.ui.theme.SurfaceCream
 import com.jejakrp.app.ui.theme.SurfaceWhite
+import com.jejakrp.app.ui.theme.isBoldUiStyle
 
 @Composable
 fun NotificationsScreen(
@@ -48,6 +49,7 @@ fun NotificationsScreen(
     onMarkAllRead: () -> Unit,
     onMarkRead: (String) -> Unit
 ) {
+    val isBold = isBoldUiStyle()
     val unreadCount = notifications.count { !it.isRead }
 
     Scaffold(
@@ -124,7 +126,10 @@ fun NotificationsScreen(
                                 modifier = Modifier.size(40.dp),
                                 shape = CircleShape,
                                 color = if (notif.isRead) PrimaryPinkLight else PrimaryPink,
-                                border = BorderStroke(1.dp, OutlineVariant)
+                                border = BorderStroke(
+                                    width = if (isBold) 1.8.dp else 1.dp,
+                                    color = if (isBold) InkBlack else OutlineVariant
+                                )
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(text = notif.emoji, fontSize = 18.sp)

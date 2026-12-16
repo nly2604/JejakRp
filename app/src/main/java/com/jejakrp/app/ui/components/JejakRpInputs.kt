@@ -31,6 +31,8 @@ import com.jejakrp.app.ui.theme.OutlineVariant
 import com.jejakrp.app.ui.theme.PrimaryPlum
 import com.jejakrp.app.ui.theme.SurfaceLow
 import com.jejakrp.app.ui.theme.SurfaceWhite
+import com.jejakrp.app.ui.theme.isBoldUiStyle
+import com.jejakrp.app.ui.theme.neoBrutalShadow
 
 @Composable
 fun JejakRpTextField(
@@ -43,20 +45,39 @@ fun JejakRpTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     singleLine: Boolean = true,
-    @Suppress("UNUSED_PARAMETER") shadowOffset: Dp = 0.dp
+    shadowOffset: Dp = 0.dp
 ) {
+    val isBold = isBoldUiStyle()
     var isFocused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(if (singleLine) 50 else 20)
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = shape,
-        color = if (isFocused) SurfaceWhite else SurfaceLow,
-        border = if (isFocused) {
-            BorderStroke(1.5.dp, PrimaryPlum)
-        } else {
-            BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.7f))
-        }
+    val effectiveShadow = if (isBold) (if (shadowOffset > 0.dp) shadowOffset else 2.5.dp) else 0.dp
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (isBold && effectiveShadow > 0.dp) {
+                    Modifier.neoBrutalShadow(
+                        offset = effectiveShadow,
+                        cornerRadius = 20.dp,
+                        isPill = singleLine
+                    )
+                } else {
+                    Modifier
+                }
+            ),
+        propagateMinConstraints = true
     ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = shape,
+            color = if (isBold || isFocused) SurfaceWhite else SurfaceLow,
+            border = when {
+                isBold -> BorderStroke(if (isFocused) 2.2.dp else 1.8.dp, InkBlack)
+                isFocused -> BorderStroke(1.5.dp, PrimaryPlum)
+                else -> BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.7f))
+            }
+        ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -91,5 +112,6 @@ fun JejakRpTextField(
                 trailingIcon()
             }
         }
+    }
     }
 }

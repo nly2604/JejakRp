@@ -56,6 +56,7 @@ import com.jejakrp.app.ui.theme.SecondarySky
 import com.jejakrp.app.ui.theme.SecondarySkyLight
 import com.jejakrp.app.ui.theme.SecondaryTeal
 import com.jejakrp.app.ui.theme.SurfaceWhite
+import com.jejakrp.app.ui.theme.isBoldUiStyle
 import com.jejakrp.app.ui.util.DateTimeUtils
 import com.jejakrp.app.ui.util.formatRupiah
 import java.text.SimpleDateFormat
@@ -301,13 +302,17 @@ fun TransactionsScreen(
                                 )
                             }
 
+                            val isBold = isBoldUiStyle()
                             Surface(
                                 shape = RoundedCornerShape(50),
                                 color = SurfaceWhite,
-                                border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.85f))
+                                border = BorderStroke(
+                                    width = if (isBold) 1.5.dp else 1.dp,
+                                    color = if (isBold) InkBlack else OutlineVariant.copy(alpha = 0.85f)
+                                )
                             ) {
                                 Text(
-                                    text = "${itemsInGroup.size} Pos",
+                                    text = "${itemsInGroup.size} Transaksi",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = PrimaryPlum,
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
@@ -429,11 +434,11 @@ fun TransactionsScreen(
                 Text(
                     text = when {
                         tx.type == TransactionType.TRANSFER && tx.targetId != null && !tx.destinationWalletName.isNullOrBlank() ->
-                            "Penarikan tabungan \"${tx.title}\" (${formatRupiah(tx.amount)}) akan dibatalkan, saldo \"${tx.destinationWalletName}\" dan progres target terkait akan disesuaikan kembali."
+                            "Penarikan tabungan \"${tx.title}\" (${formatRupiah(tx.amount)}) akan dibatalkan, saldo \"${tx.destinationWalletName}\" dan jumlah terkumpul di target terkait akan disesuaikan kembali."
                         tx.type == TransactionType.TRANSFER && !tx.destinationWalletName.isNullOrBlank() ->
                             "Pemindahan saldo \"${tx.title}\" (${formatRupiah(tx.amount)}) akan dibatalkan dan saldo \"${tx.walletName}\" serta \"${tx.destinationWalletName}\" akan disesuaikan kembali."
                         tx.type == TransactionType.TRANSFER ->
-                            "Pemindahan saldo \"${tx.title}\" (${formatRupiah(tx.amount)}) akan dihapus, saldo kantong dan progres target terkait akan disesuaikan kembali."
+                            "Pemindahan saldo \"${tx.title}\" (${formatRupiah(tx.amount)}) akan dihapus, saldo kantong dan jumlah terkumpul di target terkait akan disesuaikan kembali."
                         else ->
                             "Transaksi \"${tx.title}\" (${formatRupiah(tx.amount)}) akan dihapus dan saldo kantong terkait akan disesuaikan kembali."
                     },

@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
@@ -34,11 +34,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.jejakrp.app.navigation.MainTab
+import com.jejakrp.app.ui.theme.InkBlack
 import com.jejakrp.app.ui.theme.InkVariant
 import com.jejakrp.app.ui.theme.OutlineVariant
 import com.jejakrp.app.ui.theme.PrimaryPink
 import com.jejakrp.app.ui.theme.PrimaryPlum
 import com.jejakrp.app.ui.theme.SurfaceCream
+import com.jejakrp.app.ui.theme.isBoldUiStyle
+import com.jejakrp.app.ui.theme.neoBrutalShadow
 
 @Composable
 fun JejakRpBottomBar(
@@ -46,6 +49,7 @@ fun JejakRpBottomBar(
     onTabSelected: (MainTab) -> Unit,
     onQuickAddClick: () -> Unit
 ) {
+    val isBold = isBoldUiStyle()
     // Box luar menampung ruang ekstra 14.dp di atas garis bar agar tombol '+' tidak terpotong
     Box(
         modifier = Modifier
@@ -61,7 +65,10 @@ fun JejakRpBottomBar(
                 .align(Alignment.BottomCenter)
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                HorizontalDivider(thickness = 1.dp, color = OutlineVariant.copy(alpha = 0.7f))
+                HorizontalDivider(
+                    thickness = if (isBold) 2.dp else 1.dp,
+                    color = if (isBold) InkBlack else OutlineVariant.copy(alpha = 0.7f)
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -78,7 +85,7 @@ fun JejakRpBottomBar(
                     )
                     BottomNavItem(
                         label = "Transaksi",
-                        icon = Icons.Outlined.AccountBalanceWallet,
+                        icon = Icons.AutoMirrored.Outlined.ReceiptLong,
                         selected = currentTab == MainTab.TRANSACTIONS,
                         onClick = { onTabSelected(MainTab.TRANSACTIONS) },
                         modifier = Modifier.weight(1f)
@@ -105,25 +112,30 @@ fun JejakRpBottomBar(
             }
         }
 
-        // Tombol '+' lembut di tengah bottomBar
-        Surface(
+        // Tombol '+' di tengah bottomBar
+        Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .size(50.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onQuickAddClick),
-            shape = CircleShape,
-            color = PrimaryPink,
-            border = BorderStroke(1.5.dp, PrimaryPlum),
-            shadowElevation = 3.dp
+                .then(if (isBold) Modifier.neoBrutalShadow(2.5.dp, isPill = true) else Modifier)
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Outlined.Add,
-                    contentDescription = "Tambah",
-                    tint = PrimaryPlum,
-                    modifier = Modifier.size(28.dp)
-                )
+            Surface(
+                modifier = Modifier
+                    .size(50.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onQuickAddClick),
+                shape = CircleShape,
+                color = PrimaryPink,
+                border = BorderStroke(if (isBold) 2.dp else 1.5.dp, if (isBold) InkBlack else PrimaryPlum),
+                shadowElevation = if (isBold) 0.dp else 3.dp
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = "Tambah",
+                        tint = if (isBold) InkBlack else PrimaryPlum,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
             }
         }
     }

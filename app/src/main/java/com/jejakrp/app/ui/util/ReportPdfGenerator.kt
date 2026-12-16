@@ -198,7 +198,7 @@ object ReportPdfGenerator {
             )
             if (spec.savingRate != null) {
                 sy += 17f
-                canvas.drawText("Saving Rate", MARGIN_X + 14f, sy, bodyPaint)
+                canvas.drawText("Persentase Tersimpan", MARGIN_X + 14f, sy, bodyPaint)
                 drawTextRight(
                     "${String.format(Locale.US, "%.1f", spec.savingRate)}%",
                     PAGE_WIDTH - MARGIN_X - 14f,
@@ -211,7 +211,7 @@ object ReportPdfGenerator {
             // Top Pengeluaran (jika ada)
             if (spec.topCategories.isNotEmpty()) {
                 ensureSpace(36f + spec.topCategories.size * 18f)
-                canvas.drawText("TOP PENGELUARAN PER KATEGORI", MARGIN_X, y, sectionPaint)
+                canvas.drawText("PENGELUARAN TERBESAR PER KATEGORI", MARGIN_X, y, sectionPaint)
                 y += 10f
                 canvas.drawLine(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y, borderPaint)
                 y += 16f

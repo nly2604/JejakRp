@@ -24,6 +24,9 @@ import com.jejakrp.app.ui.theme.InkVariant
 import com.jejakrp.app.ui.theme.OutlineVariant
 import com.jejakrp.app.ui.theme.PrimaryPlum
 import com.jejakrp.app.ui.theme.SurfaceLow
+import com.jejakrp.app.ui.theme.SurfaceWhite
+import com.jejakrp.app.ui.theme.isBoldUiStyle
+import com.jejakrp.app.ui.theme.neoBrutalShadow
 
 @Composable
 fun SegmentedTabs(
@@ -34,49 +37,73 @@ fun SegmentedTabs(
     selectedContainerColor: Color = PrimaryPlum,
     selectedContentColor: Color = Color.White,
     cornerRadius: Dp = 50.dp,
-    @Suppress("UNUSED_PARAMETER") shadowOffset: Dp = 0.dp
+    shadowOffset: Dp = 0.dp
 ) {
+    val isBold = isBoldUiStyle()
+    val isPill = cornerRadius >= 30.dp
     val outerShape = RoundedCornerShape(cornerRadius)
-    val innerShape = RoundedCornerShape(if (cornerRadius >= 30.dp) 50.dp else 14.dp)
-    val effectiveSelectedColor = if (selectedContainerColor == InkBlack) PrimaryPlum else selectedContainerColor
+    val innerShape = RoundedCornerShape(if (isPill) 50.dp else 14.dp)
+    val effectiveSelectedColor = if (!isBold && selectedContainerColor == InkBlack) PrimaryPlum else selectedContainerColor
+    val effectiveShadow = if (isBold) (if (shadowOffset > 0.dp) shadowOffset else 2.5.dp) else 0.dp
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = outerShape,
-        color = SurfaceLow,
-        border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.75f))
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (isBold && effectiveShadow > 0.dp) {
+                    Modifier.neoBrutalShadow(
+                        offset = effectiveShadow,
+                        cornerRadius = cornerRadius,
+                        isPill = isPill
+                    )
+                } else {
+                    Modifier
+                }
+            ),
+        propagateMinConstraints = true
     ) {
-        Row(
-            modifier = Modifier.padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = outerShape,
+            color = if (isBold) SurfaceWhite else SurfaceLow,
+            border = if (isBold) {
+                BorderStroke(2.dp, InkBlack)
+            } else {
+                BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.75f))
+            }
         ) {
-            options.forEachIndexed { index, title ->
-                val isSelected = index == selectedIndex
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(innerShape)
-                        .clickable { onSelect(index) },
-                    shape = innerShape,
-                    color = if (isSelected) effectiveSelectedColor else Color.Transparent,
-                    border = if (isSelected) {
-                        BorderStroke(1.dp, PrimaryPlum.copy(alpha = 0.25f))
-                    } else {
-                        null
-                    }
-                ) {
-                    Box(
-                        modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
-                        contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                options.forEachIndexed { index, title ->
+                    val isSelected = index == selectedIndex
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(innerShape)
+                            .clickable { onSelect(index) },
+                        shape = innerShape,
+                        color = if (isSelected) effectiveSelectedColor else Color.Transparent,
+                        border = when {
+                            isSelected && isBold -> BorderStroke(1.5.dp, InkBlack)
+                            isSelected -> BorderStroke(1.dp, PrimaryPlum.copy(alpha = 0.25f))
+                            else -> null
+                        }
                     ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (isSelected) selectedContentColor else InkVariant,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Box(
+                            modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isSelected) selectedContentColor else InkVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }

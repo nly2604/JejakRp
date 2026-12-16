@@ -64,19 +64,21 @@ import com.jejakrp.app.ui.theme.PrimaryPlum
 import com.jejakrp.app.ui.theme.SecondarySkyLight
 import com.jejakrp.app.ui.theme.SurfaceCream
 import com.jejakrp.app.ui.theme.SurfaceWhite
+import com.jejakrp.app.ui.theme.isBoldUiStyle
+import com.jejakrp.app.ui.theme.neoBrutalShadow
 import kotlinx.coroutines.delay
 
 @Composable
 fun ForgotPasswordScreen(
     deviceLockSupported: Boolean,
-    isEmailRegistered: (String) -> Boolean,
-    hasAppPinForEmail: (String) -> Boolean,
+    isUsernameRegistered: (String) -> Boolean,
+    hasAppPinForUsername: (String) -> Boolean,
     getPinLockoutRemainingSeconds: (String) -> Long,
-    onVerifyAppPinForEmail: (email: String, pin: String) -> PinCheckResult,
+    onVerifyAppPinForUsername: (username: String, pin: String) -> PinCheckResult,
     onBackClick: () -> Unit,
-    onResetPasswordSubmit: (email: String, newPassword: String, confirmPassword: String) -> String?
+    onResetPasswordSubmit: (username: String, newPassword: String, confirmPassword: String) -> String?
 ) {
-    var email by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var newPassVisible by remember { mutableStateOf(false) }
@@ -99,7 +101,7 @@ fun ForgotPasswordScreen(
 
     val launchFingerprintUnlock = rememberFingerprintUnlockLauncher(
         onSuccess = {
-            val err = onResetPasswordSubmit(email, newPassword, confirmPassword)
+            val err = onResetPasswordSubmit(username, newPassword, confirmPassword)
             if (err == null) {
                 resetSuccess = true
             } else {
@@ -127,20 +129,25 @@ fun ForgotPasswordScreen(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val isBold = isBoldUiStyle()
             Surface(
                 modifier = Modifier
                     .size(38.dp)
+                    .then(if (isBold) Modifier.neoBrutalShadow(2.dp, isPill = true) else Modifier)
                     .clip(CircleShape)
                     .clickable(onClick = onBackClick),
                 shape = CircleShape,
                 color = SurfaceWhite,
-                border = BorderStroke(1.dp, OutlineVariant)
+                border = BorderStroke(
+                    width = if (isBold) 1.8.dp else 1.dp,
+                    color = if (isBold) InkBlack else OutlineVariant
+                )
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                         contentDescription = "Kembali",
-                        tint = PrimaryPlum,
+                        tint = if (isBold) InkBlack else PrimaryPlum,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -192,7 +199,7 @@ fun ForgotPasswordScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Kata sandi untuk $email berhasil diubah. Silakan masuk kembali menggunakan kata sandi baru.",
+                    text = "Kata sandi untuk ${username.trim()} berhasil diubah. Silakan masuk kembali menggunakan kata sandi baru.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = OnSecondarySkyDark
                 )
@@ -210,14 +217,14 @@ fun ForgotPasswordScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 AuthPillTextField(
-                    value = email,
+                    value = username,
                     onValueChange = {
-                        email = it
+                        username = it
                         errorMessage = null
                     },
-                    placeholder = "Email terdaftar (nama@email.com)",
-                    leadingEmoji = "✉️",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                    placeholder = "Nama pengguna terdaftar",
+                    leadingEmoji = "👤",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
                 )
 
                 AuthPillTextField(
@@ -285,13 +292,13 @@ fun ForgotPasswordScreen(
                 containerColor = PrimaryPlum,
                 contentColor = SurfaceWhite,
                 onClick = {
-                    val cleanEmail = AuthLogic.normalizeEmail(email)
+                    val cleanUsername = AuthLogic.normalizeUsername(username)
                     when {
-                        !AuthLogic.isValidEmail(cleanEmail) -> {
-                            errorMessage = "Masukkan alamat email yang valid."
+                        !AuthLogic.isValidUsername(username) -> {
+                            errorMessage = "Nama pengguna minimal 3 karakter."
                         }
-                        !isEmailRegistered(cleanEmail) -> {
-                            errorMessage = "Email belum terdaftar di perangkat ini."
+                        !isUsernameRegistered(cleanUsername) -> {
+                            errorMessage = "Nama pengguna belum terdaftar di perangkat ini."
                         }
                         newPassword.length < 6 -> {
                             errorMessage = "Kata sandi baru minimal 6 karakter."
@@ -299,17 +306,17 @@ fun ForgotPasswordScreen(
                         newPassword != confirmPassword -> {
                             errorMessage = "Konfirmasi kata sandi tidak cocok."
                         }
-                        hasAppPinForEmail(cleanEmail) -> {
+                        hasAppPinForUsername(cleanUsername) -> {
                             pinInput = ""
                             pinDialogError = null
-                            pinLockoutSeconds = getPinLockoutRemainingSeconds(cleanEmail)
+                            pinLockoutSeconds = getPinLockoutRemainingSeconds(cleanUsername)
                             showPinVerifyDialog = true
                         }
                         deviceLockSupported -> {
                             launchFingerprintUnlock()
                         }
                         else -> {
-                            val err = onResetPasswordSubmit(email, newPassword, confirmPassword)
+                            val err = onResetPasswordSubmit(username, newPassword, confirmPassword)
                             if (err == null) {
                                 resetSuccess = true
                             } else {
@@ -383,10 +390,10 @@ fun ForgotPasswordScreen(
                         if (!AuthLogic.isValidPin(pinInput)) {
                             pinDialogError = "PIN harus 6 angka."
                         } else {
-                            when (val result = onVerifyAppPinForEmail(email, pinInput)) {
+                            when (val result = onVerifyAppPinForUsername(username, pinInput)) {
                                 PinCheckResult.Success -> {
                                     showPinVerifyDialog = false
-                                    val err = onResetPasswordSubmit(email, newPassword, confirmPassword)
+                                    val err = onResetPasswordSubmit(username, newPassword, confirmPassword)
                                     if (err == null) {
                                         resetSuccess = true
                                     } else {

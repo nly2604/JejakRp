@@ -128,7 +128,7 @@ class DailyReminderBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
         val session = LocalAuthRepository(context.applicationContext).getActiveSession() ?: return
-        val snapshot = FinanceRepository(context.applicationContext).loadSnapshot(session.email)
+        val snapshot = FinanceRepository(context.applicationContext).loadSnapshot(session.username)
         if (snapshot.reminderEnabled && DailyReminderScheduler.hasNotificationPermission(context)) {
             DailyReminderScheduler.scheduleDailyAt20(context)
         }

@@ -18,9 +18,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarToday
@@ -77,6 +79,7 @@ import com.jejakrp.app.ui.theme.SurfaceContainer
 import com.jejakrp.app.ui.theme.SurfaceCream
 import com.jejakrp.app.ui.theme.SurfaceLow
 import com.jejakrp.app.ui.theme.SurfaceWhite
+import com.jejakrp.app.ui.theme.isBoldUiStyle
 import com.jejakrp.app.ui.util.DateTimeUtils
 import com.jejakrp.app.ui.util.ThousandSeparatorTransformation
 import com.jejakrp.app.ui.util.formatRupiah
@@ -97,6 +100,7 @@ fun TargetsScreen(
     onDeleteTarget: (String) -> Unit,
     onShowMessage: (String) -> Unit
 ) {
+    val isBold = isBoldUiStyle()
     var depositTarget by remember { mutableStateOf<SavingsTarget?>(null) }
     var editingTarget by remember { mutableStateOf<SavingsTarget?>(null) }
     var deletingTarget by remember { mutableStateOf<SavingsTarget?>(null) }
@@ -224,7 +228,10 @@ fun TargetsScreen(
                                 modifier = Modifier.size(42.dp),
                                 shape = CircleShape,
                                 color = target.accentColor,
-                                border = BorderStroke(1.dp, OutlineVariant)
+                                border = BorderStroke(
+                                    width = if (isBold) 2.dp else 1.dp,
+                                    color = if (isBold) InkBlack else OutlineVariant
+                                )
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(text = target.emoji, fontSize = 19.sp)
@@ -296,7 +303,10 @@ fun TargetsScreen(
                             .height(14.dp),
                         shape = RoundedCornerShape(50),
                         color = SurfaceContainer,
-                        border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.8f))
+                        border = BorderStroke(
+                            width = if (isBold) 1.6.dp else 1.dp,
+                            color = if (isBold) InkBlack else OutlineVariant.copy(alpha = 0.8f)
+                        )
                     ) {
                         Box(modifier = Modifier.fillMaxWidth()) {
                             Box(
@@ -417,14 +427,17 @@ fun TargetsScreen(
                                     if (!entry.sourceWalletName.isNullOrBlank()) {
                                         "Dari ${entry.sourceWalletName} • Pemindahan Saldo"
                                     } else {
-                                        "Catat progres saja"
+                                        "Catat saja (tanpa kantong)"
                                     }
                                 }
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(10.dp),
                                     color = SurfaceLow,
-                                    border = BorderStroke(1.dp, InkBlack.copy(alpha = 0.2f))
+                                    border = BorderStroke(
+                                        width = if (isBold) 1.5.dp else 1.dp,
+                                        color = if (isBold) InkBlack else InkBlack.copy(alpha = 0.2f)
+                                    )
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -479,7 +492,10 @@ fun TargetsScreen(
                 Text("Nabung ke ${target.title}", style = MaterialTheme.typography.titleMedium, color = InkBlack)
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Text(
                         text = "Sisa kebutuhan target: ${formatRupiah(remainingNeeded)}",
                         style = MaterialTheme.typography.bodySmall,
@@ -491,7 +507,7 @@ fun TargetsScreen(
                         placeholder = "0",
                         leadingIcon = {
                             Text(
-                                text = "Rp.",
+                                text = "Rp",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = InkBlack
                             )
@@ -515,7 +531,7 @@ fun TargetsScreen(
                                 onClick = { selectedSourceWallet = null }
                             ) {
                                 Text(
-                                    text = "Catat progres saja (tidak memotong kantong)",
+                                    text = "Nabung terpisah (tidak potong saldo kantong)",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = InkBlack
                                 )
@@ -588,7 +604,10 @@ fun TargetsScreen(
                 Text("Target Tabungan Baru 🎯", style = MaterialTheme.typography.titleMedium, color = InkBlack)
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     JejakRpTextField(
                         value = titleInput,
                         onValueChange = { titleInput = it },
@@ -600,7 +619,7 @@ fun TargetsScreen(
                         placeholder = "0",
                         leadingIcon = {
                             Text(
-                                text = "Rp.",
+                                text = "Rp",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = InkBlack
                             )
@@ -653,8 +672,8 @@ fun TargetsScreen(
                                     shape = RoundedCornerShape(10.dp),
                                     color = if (chosen) PrimaryPinkLight else SurfaceCream,
                                     border = BorderStroke(
-                                        width = if (chosen) 1.5.dp else 1.dp,
-                                        color = if (chosen) PrimaryPlum else OutlineVariant
+                                        width = if (chosen) (if (isBold) 2.dp else 1.5.dp) else if (isBold) 1.5.dp else 1.dp,
+                                        color = if (isBold) InkBlack else if (chosen) PrimaryPlum else OutlineVariant
                                     )
                                 ) {
                                     Box(
@@ -744,7 +763,10 @@ fun TargetsScreen(
                 Text("Ubah Target Tabungan ✏️", style = MaterialTheme.typography.titleMedium, color = InkBlack)
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     JejakRpTextField(
                         value = titleInput,
                         onValueChange = { titleInput = it },
@@ -756,7 +778,7 @@ fun TargetsScreen(
                         placeholder = "0",
                         leadingIcon = {
                             Text(
-                                text = "Rp.",
+                                text = "Rp",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = InkBlack
                             )
@@ -805,8 +827,8 @@ fun TargetsScreen(
                                     shape = RoundedCornerShape(10.dp),
                                     color = if (chosen) PrimaryPinkLight else SurfaceCream,
                                     border = BorderStroke(
-                                        width = if (chosen) 1.5.dp else 1.dp,
-                                        color = if (chosen) PrimaryPlum else OutlineVariant
+                                        width = if (chosen) (if (isBold) 2.dp else 1.5.dp) else if (isBold) 1.5.dp else 1.dp,
+                                        color = if (isBold) InkBlack else if (chosen) PrimaryPlum else OutlineVariant
                                     )
                                 ) {
                                     Box(
@@ -923,7 +945,10 @@ fun TargetsScreen(
                     )
                 },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -941,7 +966,10 @@ fun TargetsScreen(
                                     .clickable { withdrawAmountInput = target.currentAmount.toString() },
                                 shape = RoundedCornerShape(50),
                                 color = PastelButter,
-                                border = BorderStroke(1.dp, OutlineVariant)
+                                border = BorderStroke(
+                                    width = if (isBold) 1.5.dp else 1.dp,
+                                    color = if (isBold) InkBlack else OutlineVariant
+                                )
                             ) {
                                 Text(
                                     text = "Semua",
@@ -958,7 +986,7 @@ fun TargetsScreen(
                             placeholder = "0",
                             leadingIcon = {
                                 Text(
-                                    text = "Rp.",
+                                    text = "Rp",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = InkBlack
                                 )
@@ -989,7 +1017,7 @@ fun TargetsScreen(
                                     onClick = { selectedDestinationWallet = null }
                                 ) {
                                     Text(
-                                        text = "Langsung terpakai (kurangi progres saja)",
+                                        text = "Langsung terpakai (tidak masuk ke kantong)",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = InkBlack
                                     )

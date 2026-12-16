@@ -99,7 +99,7 @@ class FinanceModelsTest {
     }
 
     @Test
-    fun computeTransactionEditBalanceDeltas_rejectsReducingIncomeBelowAlreadySpentAmount() {
+    fun computeTransactionEditBalanceDeltas_allowsNegativeResultingBalance() {
         val oldTx = sampleTx(amount = 100_000L, type = TransactionType.INCOME, walletName = "neli")
         val newTx = oldTx.copy(amount = 40_000L)
         val result = computeTransactionEditBalanceDeltas(
@@ -108,7 +108,10 @@ class FinanceModelsTest {
             walletBalances = mapOf("neli" to 50_000L)
         )
 
-        assertTrue(result is TransactionEditBalanceResult.Invalid)
+        assertTrue(result is TransactionEditBalanceResult.Valid)
+        val valid = result as TransactionEditBalanceResult.Valid
+        assertEquals(mapOf("neli" to -60_000L), valid.balanceDeltas)
+        assertEquals(-10_000L, 50_000L + (valid.balanceDeltas["neli"] ?: 0L))
     }
 
     @Test

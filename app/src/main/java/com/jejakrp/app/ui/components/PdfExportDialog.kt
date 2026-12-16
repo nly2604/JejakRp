@@ -107,7 +107,7 @@ fun PdfExportDialog(
                         )
                         pdfSpec.savingRate?.let { rate ->
                             Text(
-                                "Saving Rate: ${String.format(Locale.US, "%.1f", rate)}%",
+                                "Persentase Tersimpan: ${String.format(Locale.US, "%.1f", rate)}%",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = InkVariant
                             )

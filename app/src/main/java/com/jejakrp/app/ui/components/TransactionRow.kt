@@ -52,6 +52,7 @@ import com.jejakrp.app.ui.theme.SecondarySkyLight
 import com.jejakrp.app.ui.theme.SecondaryTeal
 import com.jejakrp.app.ui.theme.SurfaceLow
 import com.jejakrp.app.ui.theme.SurfaceWhite
+import com.jejakrp.app.ui.theme.isBoldUiStyle
 import com.jejakrp.app.ui.util.formatRupiah
 import com.jejakrp.app.ui.util.formatSignedRupiah
 
@@ -79,6 +80,7 @@ fun TransactionRow(
         else -> if (compactMode) ErrorCoral else PrimaryPinkLight
     }
 
+    val isBold = isBoldUiStyle()
     var menuExpanded by remember { mutableStateOf(false) }
 
     JejakRpCard(
@@ -101,7 +103,10 @@ fun TransactionRow(
                     modifier = Modifier.size(42.dp),
                     shape = if (compactMode) CircleShape else RoundedCornerShape(14.dp),
                     color = avatarBg,
-                    border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.7f))
+                    border = BorderStroke(
+                        width = if (isBold) 1.5.dp else 1.dp,
+                        color = if (isBold) InkBlack else OutlineVariant.copy(alpha = 0.7f)
+                    )
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
@@ -136,7 +141,10 @@ fun TransactionRow(
                             Surface(
                                 shape = RoundedCornerShape(50),
                                 color = SurfaceLow,
-                                border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.75f))
+                                border = BorderStroke(
+                                    width = if (isBold) 1.2.dp else 1.dp,
+                                    color = if (isBold) InkBlack else OutlineVariant.copy(alpha = 0.75f)
+                                )
                             ) {
                                 Text(
                                     text = when {

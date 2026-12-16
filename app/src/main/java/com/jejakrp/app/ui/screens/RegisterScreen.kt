@@ -39,7 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -52,14 +51,15 @@ import com.jejakrp.app.ui.theme.OutlineVariant
 import com.jejakrp.app.ui.theme.PrimaryPlum
 import com.jejakrp.app.ui.theme.SurfaceCream
 import com.jejakrp.app.ui.theme.SurfaceWhite
+import com.jejakrp.app.ui.theme.isBoldUiStyle
+import com.jejakrp.app.ui.theme.neoBrutalShadow
 
 @Composable
 fun RegisterScreen(
     onBackToLogin: () -> Unit,
-    onRegisterSubmit: (name: String, email: String, password: String, confirmPassword: String) -> String?
+    onRegisterSubmit: (username: String, password: String, confirmPassword: String) -> String?
 ) {
-    var fullName by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
@@ -86,14 +86,19 @@ fun RegisterScreen(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val isBold = isBoldUiStyle()
             Surface(
                 modifier = Modifier
                     .size(38.dp)
+                    .then(if (isBold) Modifier.neoBrutalShadow(2.dp, isPill = true) else Modifier)
                     .clip(CircleShape)
                     .clickable(onClick = onBackToLogin),
                 shape = CircleShape,
                 color = SurfaceWhite,
-                border = BorderStroke(1.dp, OutlineVariant)
+                border = BorderStroke(
+                    width = if (isBold) 1.8.dp else 1.dp,
+                    color = if (isBold) InkBlack else OutlineVariant
+                )
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -135,31 +140,15 @@ fun RegisterScreen(
         Spacer(modifier = Modifier.height(16.dp))
 
         AuthPillTextField(
-            value = fullName,
+            value = username,
             onValueChange = {
-                fullName = it
+                username = it
                 errorMessage = null
             },
-            placeholder = "Nama Lengkap",
-            leadingEmoji = "😊",
+            placeholder = "Nama Pengguna (min. 3 karakter)",
+            leadingEmoji = "👤",
             keyboardOptions = KeyboardOptions(
-                capitalization = KeyboardCapitalization.Words,
-                imeAction = ImeAction.Next
-            )
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        AuthPillTextField(
-            value = email,
-            onValueChange = {
-                email = it
-                errorMessage = null
-            },
-            placeholder = "nama@email.com",
-            leadingEmoji = "✉️",
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Email,
+                keyboardType = KeyboardType.Text,
                 imeAction = ImeAction.Next
             )
         )
@@ -240,7 +229,7 @@ fun RegisterScreen(
             containerColor = PrimaryPlum,
             contentColor = SurfaceWhite,
             onClick = {
-                errorMessage = onRegisterSubmit(fullName, email, password, confirmPassword)
+                errorMessage = onRegisterSubmit(username, password, confirmPassword)
             }
         )
 

@@ -299,8 +299,8 @@ class FinanceRepository(private val context: Context) {
     private fun prefsForUser(userEmail: String) =
         appContext.getSharedPreferences(prefsNameForUser(userEmail), Context.MODE_PRIVATE)
 
-    private fun prefsNameForUser(userEmail: String): String {
-        val key = AuthLogic.normalizeEmail(userEmail)
+    private fun prefsNameForUser(accountKey: String): String {
+        val key = AuthLogic.normalizeUsername(accountKey)
             .ifBlank { "default" }
             .replace(Regex("[^a-z0-9._-]"), "_")
         return "jejakrp_finance_$key"

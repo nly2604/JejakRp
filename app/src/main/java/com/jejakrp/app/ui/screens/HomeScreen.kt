@@ -20,11 +20,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Visibility
@@ -56,7 +57,6 @@ import com.jejakrp.app.data.model.Transaction
 import com.jejakrp.app.data.model.TransactionType
 import com.jejakrp.app.ui.components.JejakRpCard
 import com.jejakrp.app.ui.components.JejakRpChip
-import com.jejakrp.app.ui.components.JejakRpOutlinedButton
 import com.jejakrp.app.ui.components.JejakRpTextField
 import com.jejakrp.app.ui.components.TransactionRow
 import com.jejakrp.app.ui.theme.ErrorCoral
@@ -77,6 +77,8 @@ import com.jejakrp.app.ui.theme.SurfaceContainer
 import com.jejakrp.app.ui.theme.SurfaceHigh
 import com.jejakrp.app.ui.theme.SurfaceLow
 import com.jejakrp.app.ui.theme.SurfaceWhite
+import com.jejakrp.app.ui.theme.isBoldUiStyle
+import com.jejakrp.app.ui.theme.neoBrutalShadow
 import com.jejakrp.app.ui.util.DateTimeUtils
 import com.jejakrp.app.ui.util.ThousandSeparatorTransformation
 import com.jejakrp.app.ui.util.formatRupiah
@@ -96,9 +98,9 @@ fun HomeScreen(
     onSaveWallet: (AccountWallet) -> Unit,
     onTransferBetweenWallets: (sourceWalletId: String, destinationWalletId: String, amount: Long) -> Boolean,
     onShowMessage: (String) -> Unit,
-    onUpdateDailyBudget: (Long) -> Unit,
-    onViewAllTransactions: () -> Unit
+    onUpdateDailyBudget: (Long) -> Unit
 ) {
+    val isBold = isBoldUiStyle()
     var balanceVisible by remember { mutableStateOf(true) }
     var showBudgetDialog by remember { mutableStateOf(false) }
     var editingWallet by remember { mutableStateOf<AccountWallet?>(null) }
@@ -157,7 +159,7 @@ fun HomeScreen(
                 Text(
                     text = if (balanceVisible) formatRupiah(totalBalance) else "Rp ••••••••",
                     style = MaterialTheme.typography.displaySmall,
-                    color = InkBlack
+                    color = if (balanceVisible && totalBalance < 0L) ErrorRed else InkBlack
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -168,21 +170,18 @@ fun HomeScreen(
                 ) {
                     HomeStatBox(
                         value = "${wallets.size}",
-                        label = "Dompet",
-                        modifier = Modifier.weight(1f),
-                        onClick = onManageWalletsClick
+                        label = "Kantong",
+                        modifier = Modifier.weight(1f)
                     )
                     HomeStatBox(
                         value = "${transactions.size}",
                         label = "Transaksi",
-                        modifier = Modifier.weight(1f),
-                        onClick = onViewAllTransactions
+                        modifier = Modifier.weight(1f)
                     )
                     HomeStatBox(
                         value = "${targets.size}",
                         label = "Target",
-                        modifier = Modifier.weight(1f),
-                        onClick = onTargetsClick
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
@@ -259,9 +258,10 @@ fun HomeScreen(
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Tambah Pos",
+                                    text = "Tambah Kantong",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = InkBlack
+                                    color = InkBlack,
+                                    maxLines = 1
                                 )
                             }
                         }
@@ -303,7 +303,10 @@ fun HomeScreen(
                                 modifier = Modifier.size(28.dp),
                                 shape = CircleShape,
                                 color = SecondarySkyLight,
-                                border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.7f))
+                                border = BorderStroke(
+                                    width = if (isBold) 1.8.dp else 1.dp,
+                                    color = if (isBold) InkBlack else OutlineVariant.copy(alpha = 0.7f)
+                                )
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(text = "💰", fontSize = 13.sp)
@@ -340,7 +343,10 @@ fun HomeScreen(
                                 modifier = Modifier.size(28.dp),
                                 shape = CircleShape,
                                 color = ErrorCoral,
-                                border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.7f))
+                                border = BorderStroke(
+                                    width = if (isBold) 1.8.dp else 1.dp,
+                                    color = if (isBold) InkBlack else OutlineVariant.copy(alpha = 0.7f)
+                                )
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(text = "💸", fontSize = 13.sp)
@@ -409,7 +415,10 @@ fun HomeScreen(
                                 .height(10.dp),
                             shape = RoundedCornerShape(50),
                             color = SurfaceContainer,
-                            border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.75f))
+                            border = BorderStroke(
+                                width = if (isBold) 1.6.dp else 1.dp,
+                                color = if (isBold) InkBlack else OutlineVariant.copy(alpha = 0.75f)
+                            )
                         ) {
                             Box(modifier = Modifier.fillMaxWidth()) {
                                 Box(
@@ -485,7 +494,10 @@ fun HomeScreen(
                                 modifier = Modifier.size(42.dp),
                                 shape = CircleShape,
                                 color = PastelButter,
-                                border = BorderStroke(1.dp, OutlineVariant)
+                                border = BorderStroke(
+                                    width = if (isBold) 2.dp else 1.dp,
+                                    color = if (isBold) InkBlack else OutlineVariant
+                                )
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(text = "🎯", fontSize = 20.sp)
@@ -549,7 +561,10 @@ fun HomeScreen(
                                 .height(12.dp),
                             shape = RoundedCornerShape(50),
                             color = SurfaceWhite,
-                            border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.85f))
+                            border = BorderStroke(
+                                width = if (isBold) 1.6.dp else 1.dp,
+                                color = if (isBold) InkBlack else OutlineVariant.copy(alpha = 0.85f)
+                            )
                         ) {
                             Box(modifier = Modifier.fillMaxWidth()) {
                                 Box(
@@ -571,10 +586,18 @@ fun HomeScreen(
                                 val itemPercent = (itemProgress * 100f).roundToInt()
 
                                 Surface(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(
+                                            if (isBold) Modifier.neoBrutalShadow(offset = 2.dp, cornerRadius = 14.dp)
+                                            else Modifier
+                                        ),
                                     shape = RoundedCornerShape(14.dp),
                                     color = SurfaceWhite,
-                                    border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.8f))
+                                    border = BorderStroke(
+                                        width = if (isBold) 1.8.dp else 1.dp,
+                                        color = if (isBold) InkBlack else OutlineVariant.copy(alpha = 0.8f)
+                                    )
                                 ) {
                                     Column(
                                         modifier = Modifier
@@ -608,7 +631,10 @@ fun HomeScreen(
                                                 .height(8.dp),
                                             shape = RoundedCornerShape(50),
                                             color = SurfaceContainer,
-                                            border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.7f))
+                                            border = BorderStroke(
+                                                width = if (isBold) 1.4.dp else 1.dp,
+                                                color = if (isBold) InkBlack else OutlineVariant.copy(alpha = 0.7f)
+                                            )
                                         ) {
                                             Box(modifier = Modifier.fillMaxWidth()) {
                                                 Box(
@@ -665,7 +691,7 @@ fun HomeScreen(
                     color = InkBlack
                 )
                 JejakRpChip(
-                    label = "${recentTransactions.size} Item",
+                    label = "${recentTransactions.size} Transaksi",
                     selected = true,
                     selectedColor = SurfaceHigh,
                     selectedTextColor = InkBlack,
@@ -700,26 +726,12 @@ fun HomeScreen(
             items(recentTransactions, key = { it.id }) { transaction ->
                 TransactionRow(
                     transaction = transaction,
-                    compactMode = true,
-                    onClick = onViewAllTransactions
+                    compactMode = true
                 )
             }
         }
 
         item {
-            JejakRpOutlinedButton(
-                text = "Semua Transaksi",
-                onClick = onViewAllTransactions,
-                modifier = Modifier.fillMaxWidth(),
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
-                        contentDescription = null,
-                        tint = InkBlack,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            )
             Spacer(modifier = Modifier.height(12.dp))
         }
     }
@@ -735,7 +747,10 @@ fun HomeScreen(
                 Text("Batas Pengeluaran Harian", style = MaterialTheme.typography.titleMedium, color = InkBlack)
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
                         text = "Atur batas maksimal pengeluaran per hari (0 untuk nonaktifkan):",
                         style = MaterialTheme.typography.bodySmall,
@@ -747,7 +762,7 @@ fun HomeScreen(
                         placeholder = "0",
                         leadingIcon = {
                             Text(
-                                text = "Rp.",
+                                text = "Rp",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = InkBlack
                             )
@@ -792,87 +807,107 @@ private fun WalletCarouselCard(
     balanceVisible: Boolean,
     onClick: () -> Unit
 ) {
-    Surface(
+    val isBold = isBoldUiStyle()
+    Box(
         modifier = Modifier
             .width(176.dp)
             .height(116.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        color = wallet.containerColor,
-        border = BorderStroke(1.2.dp, OutlineVariant.copy(alpha = 0.8f))
+            .then(
+                if (isBold) Modifier.neoBrutalShadow(offset = 3.dp, cornerRadius = 20.dp)
+                else Modifier
+            ),
+        propagateMinConstraints = true
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            if (wallet.hasWaveDecoration) {
-                Canvas(
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(20.dp))
+                .clickable(onClick = onClick),
+            shape = RoundedCornerShape(20.dp),
+            color = wallet.containerColor,
+            border = BorderStroke(
+                width = if (isBold) 2.2.dp else 1.2.dp,
+                color = if (isBold) InkBlack else OutlineVariant.copy(alpha = 0.8f)
+            )
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (wallet.hasWaveDecoration) {
+                    Canvas(
+                        modifier = Modifier
+                            .size(90.dp)
+                            .align(Alignment.BottomEnd)
+                    ) {
+                        val path = Path().apply {
+                            moveTo(0f, size.height * 0.55f)
+                            quadraticTo(size.width * 0.3f, size.height * 0.2f, size.width * 0.6f, size.height * 0.55f)
+                            quadraticTo(size.width * 0.85f, size.height * 0.8f, size.width, size.height * 0.45f)
+                            lineTo(size.width, size.height)
+                            lineTo(0f, size.height)
+                            close()
+                        }
+                        drawPath(path, color = wallet.subtitleColor.copy(alpha = 0.2f))
+                    }
+                }
+
+                Column(
                     modifier = Modifier
-                        .size(90.dp)
-                        .align(Alignment.BottomEnd)
+                        .fillMaxSize()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    val path = Path().apply {
-                        moveTo(0f, size.height * 0.55f)
-                        quadraticTo(size.width * 0.3f, size.height * 0.2f, size.width * 0.6f, size.height * 0.55f)
-                        quadraticTo(size.width * 0.85f, size.height * 0.8f, size.width, size.height * 0.45f)
-                        lineTo(size.width, size.height)
-                        lineTo(0f, size.height)
-                        close()
-                    }
-                    drawPath(path, color = wallet.subtitleColor.copy(alpha = 0.2f))
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = SurfaceWhite,
-                        border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.75f))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = SurfaceWhite,
+                            border = BorderStroke(
+                                width = if (isBold) 1.5.dp else 1.dp,
+                                color = if (isBold) InkBlack else OutlineVariant.copy(alpha = 0.75f)
+                            )
+                        ) {
+                            Text(
+                                text = wallet.badgeText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkBlack,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = SurfaceWhite.copy(alpha = 0.88f),
+                            border = BorderStroke(
+                                width = if (isBold) 1.5.dp else 1.dp,
+                                color = if (isBold) InkBlack else OutlineVariant.copy(alpha = 0.75f)
+                            )
+                        ) {
+                            Text(
+                                text = wallet.typeLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkBlack,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    Column {
                         Text(
-                            text = wallet.badgeText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = InkBlack,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                            text = wallet.name,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = wallet.subtitleColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (balanceVisible) formatRupiah(wallet.balance) else "Rp ••••••",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (balanceVisible && wallet.balance < 0L) ErrorRed else InkBlack,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = SurfaceWhite.copy(alpha = 0.88f),
-                        border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.75f))
-                    ) {
-                        Text(
-                            text = wallet.typeLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = InkBlack,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-
-                Column {
-                    Text(
-                        text = wallet.name,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = wallet.subtitleColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (balanceVisible) formatRupiah(wallet.balance) else "Rp ••••••",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = InkBlack,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
         }
@@ -883,16 +918,20 @@ private fun WalletCarouselCard(
 private fun HomeStatBox(
     value: String,
     label: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    modifier: Modifier = Modifier
 ) {
+    val isBold = isBoldUiStyle()
     Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
+        modifier = modifier.then(
+            if (isBold) Modifier.neoBrutalShadow(offset = 2.dp, cornerRadius = 14.dp)
+            else Modifier
+        ),
         shape = RoundedCornerShape(14.dp),
         color = SurfaceWhite,
-        border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.8f))
+        border = BorderStroke(
+            width = if (isBold) 1.8.dp else 1.dp,
+            color = if (isBold) InkBlack else OutlineVariant.copy(alpha = 0.8f)
+        )
     ) {
         Column(
             modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),

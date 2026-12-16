@@ -63,7 +63,7 @@ object DummyFinanceData {
     val incomeCategories = listOf(
         CategoryItem("salary", "Gaji", "💵", SecondarySkyLight),
         CategoryItem("project", "Proyek", "💻", PrimaryPinkLight),
-        CategoryItem("other_in", "Lainnya", "💰", TertiarySageLight)
+        CategoryItem("other_in", "Lainnya", "📥", TertiarySageLight)
     )
 
     // TODO: Ambil transaksi langsung dari database lokal (Room)

@@ -120,18 +120,13 @@ fun computeTransactionEditBalanceDeltas(
         if (oldBal == null) {
             return if (oldTx.amount != newTx.amount || oldTx.type != newTx.type) {
                 TransactionEditBalanceResult.Invalid(
-                    "Kantong \"${oldTx.walletName}\" sudah dihapus sehingga nominal/jenis transaksi tidak dapat diubah."
+                    "Kantong asal \"${oldTx.walletName}\" sudah dihapus sehingga nominal/jenis transaksi tidak dapat diubah."
                 )
             } else {
                 TransactionEditBalanceResult.Valid(emptyMap())
             }
         }
         val netDelta = revertDelta + applyDelta
-        if (oldBal + netDelta < 0L) {
-            return TransactionEditBalanceResult.Invalid(
-                "Saldo kantong \"${newTx.walletName}\" tidak mencukupi untuk perubahan transaksi ini."
-            )
-        }
         return TransactionEditBalanceResult.Valid(
             if (netDelta == 0L) emptyMap() else mapOf(newTx.walletName to netDelta)
         )
@@ -145,16 +140,6 @@ fun computeTransactionEditBalanceDeltas(
     if (newBal == null) {
         return TransactionEditBalanceResult.Invalid(
             "Kantong tujuan \"${newTx.walletName}\" tidak ditemukan."
-        )
-    }
-    if (oldBal + revertDelta < 0L) {
-        return TransactionEditBalanceResult.Invalid(
-            "Tidak dapat mengubah transaksi karena saldo di \"${oldTx.walletName}\" sudah terpakai sebagian."
-        )
-    }
-    if (newBal + applyDelta < 0L) {
-        return TransactionEditBalanceResult.Invalid(
-            "Saldo kantong \"${newTx.walletName}\" tidak mencukupi."
         )
     }
     return TransactionEditBalanceResult.Valid(

@@ -30,6 +30,8 @@ import com.jejakrp.app.ui.theme.InkBlack
 import com.jejakrp.app.ui.theme.OutlineVariant
 import com.jejakrp.app.ui.theme.PrimaryPlum
 import com.jejakrp.app.ui.theme.SurfaceWhite
+import com.jejakrp.app.ui.theme.isBoldUiStyle
+import com.jejakrp.app.ui.theme.neoBrutalShadow
 
 @Composable
 fun JejakRpCard(
@@ -43,26 +45,44 @@ fun JejakRpCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val isBold = isBoldUiStyle()
     val shape = RoundedCornerShape(cornerRadius)
-    val effectiveBorderColor = if (borderColor == InkBlack) {
-        OutlineVariant.copy(alpha = 0.85f)
-    } else {
-        borderColor
+    val effectiveBorderColor = when {
+        isBold -> InkBlack
+        borderColor == InkBlack -> OutlineVariant.copy(alpha = 0.85f)
+        else -> borderColor
     }
-    val effectiveBorderWidth = if (borderWidth > 0.dp) borderWidth.coerceAtMost(1.5.dp) else 0.dp
-    Surface(
-        modifier = modifier
-            .clip(shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = shape,
-        color = containerColor,
-        border = if (effectiveBorderWidth > 0.dp) BorderStroke(effectiveBorderWidth, effectiveBorderColor) else null,
-        shadowElevation = if (shadowOffset > 0.dp) 1.dp else 0.dp
+    val effectiveBorderWidth = when {
+        isBold -> borderWidth.coerceAtLeast(2.dp)
+        borderWidth > 0.dp -> borderWidth.coerceAtMost(1.5.dp)
+        else -> 0.dp
+    }
+    val effectiveShadow = if (isBold) (if (shadowOffset > 0.dp) shadowOffset else 3.dp) else 0.dp
+
+    Box(
+        modifier = modifier.then(
+            if (isBold && effectiveShadow > 0.dp) {
+                Modifier.neoBrutalShadow(offset = effectiveShadow, cornerRadius = cornerRadius)
+            } else {
+                Modifier
+            }
+        ),
+        propagateMinConstraints = true
     ) {
-        Column(
-            modifier = Modifier.padding(contentPadding),
-            content = content
-        )
+        Surface(
+            modifier = Modifier
+                .clip(shape)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            shape = shape,
+            color = containerColor,
+            border = if (effectiveBorderWidth > 0.dp) BorderStroke(effectiveBorderWidth, effectiveBorderColor) else null,
+            shadowElevation = if (!isBold && shadowOffset > 0.dp) 1.dp else 0.dp
+        ) {
+            Column(
+                modifier = Modifier.padding(contentPadding),
+                content = content
+            )
+        }
     }
 }
 
@@ -77,8 +97,10 @@ fun JejakRpButton(
     shadowOffset: Dp = 0.dp,
     leadingIcon: (@Composable () -> Unit)? = null
 ) {
+    val isBold = isBoldUiStyle()
     val shape = RoundedCornerShape(50)
     val effectiveBorder = when {
+        isBold -> BorderStroke(2.dp, InkBlack)
         containerColor == SurfaceWhite && borderColor == InkBlack ->
             BorderStroke(1.2.dp, PrimaryPlum.copy(alpha = 0.3f))
         borderColor == InkBlack ->
@@ -86,32 +108,45 @@ fun JejakRpButton(
         else ->
             BorderStroke(1.2.dp, borderColor)
     }
-    Surface(
-        modifier = modifier
-            .defaultMinSize(minHeight = 46.dp)
-            .clip(shape)
-            .clickable(onClick = onClick),
-        shape = shape,
-        color = containerColor,
-        border = effectiveBorder,
-        shadowElevation = if (shadowOffset > 0.dp) 1.dp else 0.dp
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
-            horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (leadingIcon != null) {
-                leadingIcon()
+    val effectiveShadow = if (isBold) (if (shadowOffset > 0.dp) shadowOffset else 3.dp) else 0.dp
+
+    Box(
+        modifier = modifier.then(
+            if (isBold && effectiveShadow > 0.dp) {
+                Modifier.neoBrutalShadow(offset = effectiveShadow, isPill = true)
+            } else {
+                Modifier
             }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                color = contentColor,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
+        ),
+        propagateMinConstraints = true
+    ) {
+        Surface(
+            modifier = Modifier
+                .defaultMinSize(minHeight = 46.dp)
+                .clip(shape)
+                .clickable(onClick = onClick),
+            shape = shape,
+            color = containerColor,
+            border = effectiveBorder,
+            shadowElevation = if (!isBold && shadowOffset > 0.dp) 1.dp else 0.dp
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (leadingIcon != null) {
+                    leadingIcon()
+                }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = contentColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -125,13 +160,27 @@ fun JejakRpGradientButton(
     contentColor: Color = InkBlack,
     shadowOffset: Dp = 0.dp
 ) {
+    val isBold = isBoldUiStyle()
     val shape = RoundedCornerShape(50)
+    val effectiveShadow = if (isBold) (if (shadowOffset > 0.dp) shadowOffset else 3.dp) else 0.dp
+
     Box(
         modifier = modifier
+            .then(
+                if (isBold && effectiveShadow > 0.dp) {
+                    Modifier.neoBrutalShadow(offset = effectiveShadow, isPill = true)
+                } else {
+                    Modifier
+                }
+            )
             .defaultMinSize(minHeight = 50.dp)
             .clip(shape)
             .background(brush, shape)
-            .border(1.2.dp, PrimaryPlum.copy(alpha = 0.4f), shape)
+            .border(
+                width = if (isBold) 2.dp else 1.2.dp,
+                color = if (isBold) InkBlack else PrimaryPlum.copy(alpha = 0.4f),
+                shape = shape
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
@@ -158,13 +207,18 @@ fun JejakRpOutlinedButton(
     shadowOffset: Dp = 0.dp,
     leadingIcon: (@Composable () -> Unit)? = null
 ) {
+    val isBold = isBoldUiStyle()
     JejakRpButton(
         text = text,
         onClick = onClick,
         modifier = modifier,
         containerColor = containerColor,
-        contentColor = if (contentColor == InkBlack && containerColor == SurfaceWhite) PrimaryPlum else contentColor,
-        borderColor = borderColor,
+        contentColor = when {
+            isBold && containerColor == SurfaceWhite -> InkBlack
+            !isBold && contentColor == InkBlack && containerColor == SurfaceWhite -> PrimaryPlum
+            else -> contentColor
+        },
+        borderColor = if (isBold) InkBlack else borderColor,
         shadowOffset = shadowOffset,
         leadingIcon = leadingIcon
     )
@@ -183,37 +237,51 @@ fun JejakRpChip(
     modifier: Modifier = Modifier,
     leadingContent: (@Composable RowScope.() -> Unit)? = null
 ) {
+    val isBold = isBoldUiStyle()
     val shape = RoundedCornerShape(50)
-    val effectiveSelectedColor = if (selectedColor == InkBlack) PrimaryPlum else selectedColor
-    val effectiveBorderColor = if (selected) {
-        effectiveSelectedColor
-    } else {
-        OutlineVariant.copy(alpha = 0.85f)
+    val effectiveSelectedColor = if (!isBold && selectedColor == InkBlack) PrimaryPlum else selectedColor
+    val effectiveBorderColor = when {
+        isBold -> InkBlack
+        selected -> effectiveSelectedColor
+        else -> OutlineVariant.copy(alpha = 0.85f)
     }
-    Surface(
-        modifier = modifier
-            .clip(shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = shape,
-        color = if (selected) effectiveSelectedColor else unselectedColor,
-        border = BorderStroke(1.dp, effectiveBorderColor)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (leadingContent != null) {
-                leadingContent()
+    val effectiveShadow = if (isBold) (if (shadowOffset > 0.dp) shadowOffset else 1.5.dp) else 0.dp
+
+    Box(
+        modifier = modifier.then(
+            if (isBold && effectiveShadow > 0.dp) {
+                Modifier.neoBrutalShadow(offset = effectiveShadow, isPill = true)
+            } else {
+                Modifier
             }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (selected) selectedTextColor else unselectedTextColor,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
+        ),
+        propagateMinConstraints = true
+    ) {
+        Surface(
+            modifier = Modifier
+                .clip(shape)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            shape = shape,
+            color = if (selected) effectiveSelectedColor else unselectedColor,
+            border = BorderStroke(if (isBold) 1.5.dp else 1.dp, effectiveBorderColor)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (leadingContent != null) {
+                    leadingContent()
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (selected) selectedTextColor else unselectedTextColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

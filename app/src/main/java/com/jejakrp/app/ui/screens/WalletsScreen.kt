@@ -18,9 +18,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
@@ -62,6 +64,7 @@ import com.jejakrp.app.ui.theme.PrimaryPinkLight
 import com.jejakrp.app.ui.theme.PrimaryPlum
 import com.jejakrp.app.ui.theme.SurfaceCream
 import com.jejakrp.app.ui.theme.SurfaceWhite
+import com.jejakrp.app.ui.theme.isBoldUiStyle
 import com.jejakrp.app.ui.util.ThousandSeparatorTransformation
 import com.jejakrp.app.ui.util.formatRupiah
 
@@ -75,6 +78,7 @@ fun WalletsScreen(
     onDeleteWallet: (String) -> Unit,
     onShowMessage: (String) -> Unit
 ) {
+    val isBold = isBoldUiStyle()
     var editingWallet by remember {
         mutableStateOf(wallets.find { it.id == initialSelectedWalletId })
     }
@@ -120,7 +124,7 @@ fun WalletsScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Buat pos uang harian atau tabungan pribadimu.",
+                            text = "Buat kantong uang harian atau tabungan pribadimu.",
                             style = MaterialTheme.typography.bodySmall,
                             color = InkVariant
                         )
@@ -153,7 +157,10 @@ fun WalletsScreen(
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = SurfaceWhite,
-                                border = BorderStroke(1.dp, OutlineVariant.copy(alpha = 0.8f))
+                                border = BorderStroke(
+                                    width = if (isBold) 1.6.dp else 1.dp,
+                                    color = if (isBold) InkBlack else OutlineVariant.copy(alpha = 0.8f)
+                                )
                             ) {
                                 Text(
                                     text = wallet.badgeText,
@@ -171,7 +178,7 @@ fun WalletsScreen(
                                 Text(
                                     text = "${wallet.typeLabel} • ${formatRupiah(wallet.balance)}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = wallet.subtitleColor
+                                    color = if (wallet.balance < 0L) ErrorRed else wallet.subtitleColor
                                 )
                             }
                         }
@@ -187,7 +194,10 @@ fun WalletsScreen(
                                     },
                                 shape = RoundedCornerShape(10.dp),
                                 color = SurfaceWhite,
-                                border = BorderStroke(1.dp, OutlineVariant)
+                                border = BorderStroke(
+                                    width = if (isBold) 1.6.dp else 1.dp,
+                                    color = if (isBold) InkBlack else OutlineVariant
+                                )
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -207,7 +217,10 @@ fun WalletsScreen(
                                     },
                                 shape = RoundedCornerShape(10.dp),
                                 color = ErrorCoral,
-                                border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.35f))
+                                border = BorderStroke(
+                                    width = if (isBold) 1.6.dp else 1.dp,
+                                    color = if (isBold) InkBlack else ErrorRed.copy(alpha = 0.35f)
+                                )
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -259,30 +272,37 @@ fun WalletsScreen(
     }
 
     deletingWallet?.let { wallet ->
-        val hasBalance = wallet.balance > 0L
+        val hasNonZeroBalance = wallet.balance != 0L
         AlertDialog(
             onDismissRequest = { deletingWallet = null },
             containerColor = SurfaceWhite,
             title = {
                 Text(
-                    text = if (hasBalance) "Kantong Masih Bersaldo" else "Hapus Kantong?",
+                    text = when {
+                        wallet.balance < 0L -> "Saldo Kantong Minus"
+                        hasNonZeroBalance -> "Kantong Masih Bersaldo"
+                        else -> "Hapus Kantong?"
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     color = InkBlack
                 )
             },
             text = {
                 Text(
-                    text = if (hasBalance) {
-                        "Kantong \"${wallet.name}\" masih memiliki saldo ${formatRupiah(wallet.balance)}. Nolkan atau catat pengeluaran dari kantong ini terlebih dahulu sebelum menghapus."
-                    } else {
-                        "Kantong \"${wallet.name}\" (saldo Rp 0) akan dihapus dari daftar. Riwayat transaksi lama tidak ikut terhapus."
+                    text = when {
+                        wallet.balance < 0L ->
+                            "Kantong \"${wallet.name}\" memiliki saldo minus ${formatRupiah(wallet.balance)}. Catat pemasukan agar saldo kembali menjadi Rp 0 terlebih dahulu sebelum menghapus."
+                        hasNonZeroBalance ->
+                            "Kantong \"${wallet.name}\" masih memiliki saldo ${formatRupiah(wallet.balance)}. Kosongkan saldo atau catat pengeluaran dari kantong ini terlebih dahulu sebelum menghapus."
+                        else ->
+                            "Kantong \"${wallet.name}\" (saldo Rp 0) akan dihapus dari daftar. Riwayat transaksi lama tidak ikut terhapus."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = InkVariant
                 )
             },
             confirmButton = {
-                if (!hasBalance) {
+                if (!hasNonZeroBalance) {
                     TextButton(onClick = {
                         onDeleteWallet(wallet.id)
                         onShowMessage("${wallet.name} dihapus.")
@@ -294,7 +314,7 @@ fun WalletsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { deletingWallet = null }) {
-                    Text(if (hasBalance) "Tutup" else "Batal", color = if (hasBalance) PrimaryPlum else InkVariant)
+                    Text(if (hasNonZeroBalance) "Tutup" else "Batal", color = if (hasNonZeroBalance) PrimaryPlum else InkVariant)
                 }
             }
         )
@@ -310,6 +330,7 @@ fun WalletEditorDialog(
     onTransferBetweenWallets: ((sourceWalletId: String, destinationWalletId: String, amount: Long) -> Boolean)? = null,
     onShowMessage: (String) -> Unit
 ) {
+    val isBold = isBoldUiStyle()
     var nameInput by remember(editingWallet) { mutableStateOf(editingWallet?.name ?: "") }
     var badgeInput by remember(editingWallet) { mutableStateOf(editingWallet?.badgeText ?: "💳") }
     var colorIndex by remember(editingWallet) {
@@ -335,7 +356,10 @@ fun WalletEditorDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 JejakRpCard(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -357,10 +381,11 @@ fun WalletEditorDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = selectedTheme.third
                     )
+                    val editBalance = editingWallet?.balance ?: 0L
                     Text(
-                        text = formatRupiah(editingWallet?.balance ?: 0L),
+                        text = formatRupiah(editBalance),
                         style = MaterialTheme.typography.titleMedium,
-                        color = InkBlack
+                        color = if (editBalance < 0L) ErrorRed else InkBlack
                     )
                 }
 
@@ -392,8 +417,8 @@ fun WalletEditorDialog(
                             shape = RoundedCornerShape(10.dp),
                             color = if (selectedIcon) PrimaryPinkLight else SurfaceCream,
                             border = BorderStroke(
-                                width = if (selectedIcon) 1.5.dp else 1.dp,
-                                color = if (selectedIcon) PrimaryPlum else OutlineVariant
+                                width = if (selectedIcon) (if (isBold) 2.dp else 1.5.dp) else if (isBold) 1.5.dp else 1.dp,
+                                color = if (isBold) InkBlack else if (selectedIcon) PrimaryPlum else OutlineVariant
                             )
                         ) {
                             Box(
@@ -417,8 +442,8 @@ fun WalletEditorDialog(
                             shape = CircleShape,
                             color = option.second,
                             border = BorderStroke(
-                                width = if (colorIndex == idx) 2.dp else 1.dp,
-                                color = if (colorIndex == idx) PrimaryPlum else OutlineVariant
+                                width = if (colorIndex == idx) 2.2.dp else if (isBold) 1.5.dp else 1.dp,
+                                color = if (isBold) InkBlack else if (colorIndex == idx) PrimaryPlum else OutlineVariant
                             )
                         ) {}
                     }
@@ -433,7 +458,7 @@ fun WalletEditorDialog(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         onClick = {
                             if (editingWallet.balance <= 0L) {
-                                onShowMessage("Saldo kantong \"${editingWallet.name}\" masih Rp 0.")
+                                onShowMessage("Saldo kantong \"${editingWallet.name}\" (${formatRupiah(editingWallet.balance)}) tidak mencukupi untuk dipindahkan.")
                             } else {
                                 showTransferDialog = true
                             }
@@ -511,7 +536,10 @@ fun WalletEditorDialog(
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -529,7 +557,10 @@ fun WalletEditorDialog(
                                 .clickable { amountInput = editingWallet.balance.toString() },
                             shape = RoundedCornerShape(50),
                             color = PastelButter,
-                            border = BorderStroke(1.dp, OutlineVariant)
+                            border = BorderStroke(
+                                width = if (isBold) 1.5.dp else 1.dp,
+                                color = if (isBold) InkBlack else OutlineVariant
+                            )
                         ) {
                             Text(
                                 text = "Semua",
@@ -546,7 +577,7 @@ fun WalletEditorDialog(
                         placeholder = "0",
                         leadingIcon = {
                             Text(
-                                text = "Rp.",
+                                text = "Rp",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = InkBlack
                             )

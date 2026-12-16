@@ -64,6 +64,8 @@ import com.jejakrp.app.ui.theme.PrimaryPlum
 import com.jejakrp.app.ui.theme.SecondarySky
 import com.jejakrp.app.ui.theme.SurfaceCream
 import com.jejakrp.app.ui.theme.SurfaceWhite
+import com.jejakrp.app.ui.theme.isBoldUiStyle
+import com.jejakrp.app.ui.theme.neoBrutalShadow
 
 @Composable
 fun PinLockScreen(
@@ -218,7 +220,7 @@ fun PinLockScreen(
                 color = InkVariant
             )
             Text(
-                text = "Keluar & masuk pakai Email",
+                text = "Keluar & masuk pakai Nama Pengguna",
                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                 color = PrimaryPlum,
                 modifier = Modifier
@@ -240,6 +242,7 @@ fun PinSetupScreen(
     onSkipClick: () -> Unit,
     onSavePin: (pin: String) -> Unit
 ) {
+    val isBold = isBoldUiStyle()
     var oldPinVerified by remember(isUpdateMode) { mutableStateOf(!isUpdateMode) }
     var firstPin by remember { mutableStateOf<String?>(null) }
     var currentInput by remember { mutableStateOf("") }
@@ -291,6 +294,7 @@ fun PinSetupScreen(
                 JejakRpCard(
                     modifier = Modifier.fillMaxWidth(),
                     containerColor = when {
+                        isBold -> SurfaceWhite
                         !oldPinVerified -> PrimaryPinkLight
                         isConfirmStep -> PastelButter
                         else -> SecondarySky.copy(alpha = 0.45f)
@@ -306,7 +310,7 @@ fun PinSetupScreen(
                             else -> if (isUpdateMode) "1. Buat 6 Digit PIN Baru 🔐" else "1. Buat 6 Digit PIN Aplikasi 🔐"
                         },
                         style = MaterialTheme.typography.titleMedium,
-                        color = PrimaryPlum
+                        color = if (isBold) InkBlack else PrimaryPlum
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -316,7 +320,7 @@ fun PinSetupScreen(
                             else -> "PIN ini khusus mengunci JejakRp agar catatan keuanganmu tetap privat."
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = InkVariant
+                        color = if (isBold) InkBlack.copy(alpha = 0.78f) else InkVariant
                     )
                 }
 
@@ -403,6 +407,7 @@ fun PinSetupScreen(
 
 @Composable
 private fun PinDotsRow(filledCount: Int) {
+    val isBold = isBoldUiStyle()
     val dotColors = remember {
         listOf(
             PrimaryPink,
@@ -424,8 +429,12 @@ private fun PinDotsRow(filledCount: Int) {
                 shape = CircleShape,
                 color = if (filled) dotColors[i % dotColors.size] else SurfaceWhite,
                 border = BorderStroke(
-                    width = 1.5.dp,
-                    color = if (filled) PrimaryPlum else PrimaryPlum.copy(alpha = 0.28f)
+                    width = if (isBold) 2.dp else 1.5.dp,
+                    color = when {
+                        isBold -> InkBlack
+                        filled -> PrimaryPlum
+                        else -> PrimaryPlum.copy(alpha = 0.28f)
+                    }
                 )
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -433,7 +442,7 @@ private fun PinDotsRow(filledCount: Int) {
                         Box(
                             modifier = Modifier
                                 .size(10.dp)
-                                .background(PrimaryPlum, CircleShape)
+                                .background(if (isBold) InkBlack else PrimaryPlum, CircleShape)
                         )
                     }
                 }
@@ -450,6 +459,7 @@ private fun PinNumericKeypad(
     onBackspaceClick: () -> Unit,
     onFingerprintClick: () -> Unit
 ) {
+    val isBold = isBoldUiStyle()
     val rows = remember {
         listOf(
             listOf("1", "2", "3"),
@@ -493,7 +503,7 @@ private fun PinNumericKeypad(
                     Icon(
                         imageVector = Icons.Outlined.Fingerprint,
                         contentDescription = "Buka Pakai Sidik Jari",
-                        tint = PrimaryPlum,
+                        tint = if (isBold) InkBlack else PrimaryPlum,
                         modifier = Modifier.size(26.dp)
                     )
                 }
@@ -518,7 +528,12 @@ private fun PinNumericKeypad(
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.Backspace,
                     contentDescription = "Hapus",
-                    tint = if (digitsEnabled) PrimaryPlum else PrimaryPlum.copy(alpha = 0.4f),
+                    tint = when {
+                        isBold && digitsEnabled -> InkBlack
+                        isBold -> InkBlack.copy(alpha = 0.4f)
+                        digitsEnabled -> PrimaryPlum
+                        else -> PrimaryPlum.copy(alpha = 0.4f)
+                    },
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -534,26 +549,44 @@ private fun PinKeyButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val isBold = isBoldUiStyle()
     val shape = RoundedCornerShape(20.dp)
-    Surface(
-        modifier = modifier
-            .height(54.dp)
-            .clip(shape)
-            .clickable(enabled = enabled, onClick = onClick),
-        shape = shape,
-        color = if (enabled) containerColor else containerColor.copy(alpha = 0.6f),
-        border = BorderStroke(
-            width = 1.2.dp,
-            color = if (enabled) PrimaryPlum.copy(alpha = 0.22f) else PrimaryPlum.copy(alpha = 0.1f)
-        )
+    Box(
+        modifier = modifier.then(
+            if (isBold) Modifier.neoBrutalShadow(2.5.dp, cornerRadius = 20.dp) else Modifier
+        ),
+        propagateMinConstraints = true
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                fontSize = 21.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (enabled) PrimaryPlum else PrimaryPlum.copy(alpha = 0.4f)
+        Surface(
+            modifier = Modifier
+                .height(54.dp)
+                .clip(shape)
+                .clickable(enabled = enabled, onClick = onClick),
+            shape = shape,
+            color = if (enabled) containerColor else containerColor.copy(alpha = 0.6f),
+            border = BorderStroke(
+                width = if (isBold) 1.8.dp else 1.2.dp,
+                color = when {
+                    isBold && enabled -> InkBlack
+                    isBold -> InkBlack.copy(alpha = 0.35f)
+                    enabled -> PrimaryPlum.copy(alpha = 0.22f)
+                    else -> PrimaryPlum.copy(alpha = 0.1f)
+                }
             )
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = label,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = when {
+                        isBold && enabled -> InkBlack
+                        isBold -> InkBlack.copy(alpha = 0.4f)
+                        enabled -> PrimaryPlum
+                        else -> PrimaryPlum.copy(alpha = 0.4f)
+                    }
+                )
+            }
         }
     }
 }
@@ -566,21 +599,39 @@ private fun PinIconKeyButton(
     onClick: () -> Unit,
     content: @Composable () -> Unit
 ) {
+    val isBold = isBoldUiStyle()
     val shape = RoundedCornerShape(20.dp)
-    Surface(
-        modifier = modifier
-            .height(54.dp)
-            .clip(shape)
-            .clickable(enabled = enabled, onClick = onClick),
-        shape = shape,
-        color = if (enabled) containerColor.copy(alpha = 0.78f) else containerColor.copy(alpha = 0.4f),
-        border = BorderStroke(
-            width = 1.2.dp,
-            color = if (enabled) PrimaryPlum.copy(alpha = 0.22f) else PrimaryPlum.copy(alpha = 0.1f)
-        )
+    Box(
+        modifier = modifier.then(
+            if (isBold) Modifier.neoBrutalShadow(2.5.dp, cornerRadius = 20.dp) else Modifier
+        ),
+        propagateMinConstraints = true
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            content()
+        Surface(
+            modifier = Modifier
+                .height(54.dp)
+                .clip(shape)
+                .clickable(enabled = enabled, onClick = onClick),
+            shape = shape,
+            color = when {
+                isBold && enabled -> containerColor
+                isBold -> containerColor.copy(alpha = 0.55f)
+                enabled -> containerColor.copy(alpha = 0.78f)
+                else -> containerColor.copy(alpha = 0.4f)
+            },
+            border = BorderStroke(
+                width = if (isBold) 1.8.dp else 1.2.dp,
+                color = when {
+                    isBold && enabled -> InkBlack
+                    isBold -> InkBlack.copy(alpha = 0.35f)
+                    enabled -> PrimaryPlum.copy(alpha = 0.22f)
+                    else -> PrimaryPlum.copy(alpha = 0.1f)
+                }
+            )
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                content()
+            }
         }
     }
 }

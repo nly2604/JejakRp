@@ -3,7 +3,9 @@ package com.jejakrp.app.navigation
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Scaffold
@@ -57,22 +59,26 @@ import com.jejakrp.app.ui.screens.ReportScreen
 import com.jejakrp.app.ui.screens.TargetsScreen
 import com.jejakrp.app.ui.screens.TransactionsScreen
 import com.jejakrp.app.ui.screens.WalletsScreen
+import com.jejakrp.app.ui.theme.JejakRpUiStyle
 import com.jejakrp.app.ui.theme.SurfaceCream
 import kotlinx.coroutines.launch
 
 private const val AUTO_LOCK_BACKGROUND_THRESHOLD_MS = 10L * 60L * 1000L
 
 @Composable
-fun JejakRpNavHost() {
+fun JejakRpNavHost(
+    currentUiStyle: JejakRpUiStyle = JejakRpUiStyle.SOFT,
+    onChangeUiStyle: (JejakRpUiStyle) -> Unit = {}
+) {
     val context = LocalContext.current
     val authRepository = remember(context) { LocalAuthRepository(context.applicationContext) }
     val financeRepository = remember(context) { FinanceRepository(context.applicationContext) }
     val initialSession = remember(authRepository) { authRepository.getActiveSession() }
     val initialHasPin = remember(authRepository, initialSession) {
-        initialSession != null && authRepository.hasAppPin(initialSession.email)
+        initialSession != null && authRepository.hasAppPin(initialSession.username)
     }
     val initialSnapshot = remember(financeRepository, initialSession) {
-        initialSession?.let { financeRepository.loadSnapshot(it.email) }
+        initialSession?.let { financeRepository.loadSnapshot(it.username) }
     }
 
     var currentDestination by remember {
@@ -87,13 +93,13 @@ fun JejakRpNavHost() {
     var lastMainTab by remember { mutableStateOf(MainTab.HOME) }
 
     var currentUserName by remember { mutableStateOf(initialSession?.name ?: DummyFinanceData.userName) }
-    var currentUserEmail by remember { mutableStateOf(initialSession?.email ?: "") }
+    var currentUsername by remember { mutableStateOf(initialSession?.username ?: "") }
     var currentUserAvatar by remember {
         mutableStateOf(initialSession?.avatarEmoji ?: UserSession.DEFAULT_AVATAR_EMOJI)
     }
     var hasAppPin by remember { mutableStateOf(initialHasPin) }
     var deviceUnlockEnabled by remember {
-        mutableStateOf(initialSession?.let { authRepository.isDeviceLockEnabled(it.email) } ?: true)
+        mutableStateOf(initialSession?.let { authRepository.isDeviceLockEnabled(it.username) } ?: true)
     }
     val fingerprintSupported = remember(context) { DeviceLockHelper.isFingerprintAvailable(context) }
 
@@ -117,7 +123,7 @@ fun JejakRpNavHost() {
     var unassignedNetBalance by remember { mutableStateOf(initialSnapshot?.unassignedNetBalance ?: 0L) }
     var reminderEnabled by remember { mutableStateOf(initialSnapshot?.reminderEnabled ?: false) }
 
-    LaunchedEffect(initialSession?.email, reminderEnabled) {
+    LaunchedEffect(initialSession?.username, reminderEnabled) {
         if (initialSession != null && reminderEnabled && DailyReminderScheduler.hasNotificationPermission(context)) {
             DailyReminderScheduler.scheduleDailyAt20(context)
         }
@@ -133,8 +139,8 @@ fun JejakRpNavHost() {
         }
     }
 
-    fun loadUserFinanceState(email: String) {
-        val snapshot = financeRepository.loadSnapshot(email)
+    fun loadUserFinanceState(username: String) {
+        val snapshot = financeRepository.loadSnapshot(username)
         wallets.clear()
         wallets.addAll(snapshot.wallets)
         transactions.clear()
@@ -157,7 +163,7 @@ fun JejakRpNavHost() {
         authRepository.logout()
         DailyReminderScheduler.cancel(context)
         currentUserName = DummyFinanceData.userName
-        currentUserEmail = ""
+        currentUsername = ""
         currentUserAvatar = UserSession.DEFAULT_AVATAR_EMOJI
         hasAppPin = false
         wallets.clear()
@@ -171,7 +177,7 @@ fun JejakRpNavHost() {
     }
 
     fun addNotification(emoji: String, title: String, message: String) {
-        if (currentUserEmail.isBlank()) return
+        if (currentUsername.isBlank()) return
         notifications.add(
             0,
             AppNotification(
@@ -183,27 +189,25 @@ fun JejakRpNavHost() {
                 isRead = false
             )
         )
-        financeRepository.saveNotifications(currentUserEmail, notifications)
+        financeRepository.saveNotifications(currentUsername, notifications)
     }
 
     fun persistTransactionsAndBalances() {
-        if (currentUserEmail.isBlank()) return
-        financeRepository.saveTransactions(currentUserEmail, transactions)
-        financeRepository.saveWallets(currentUserEmail, wallets)
-        financeRepository.saveBalancesAndBudget(currentUserEmail, dailyBudgetLimit, unassignedNetBalance)
+        if (currentUsername.isBlank()) return
+        financeRepository.saveTransactions(currentUsername, transactions)
+        financeRepository.saveWallets(currentUsername, wallets)
+        financeRepository.saveBalancesAndBudget(currentUsername, dailyBudgetLimit, unassignedNetBalance)
     }
 
-    LaunchedEffect(currentUserEmail, wallets.size, unassignedNetBalance) {
-        if (currentUserEmail.isNotBlank() && unassignedNetBalance != 0L && wallets.isNotEmpty()) {
+    LaunchedEffect(currentUsername, wallets.size, unassignedNetBalance) {
+        if (currentUsername.isNotBlank() && unassignedNetBalance != 0L && wallets.isNotEmpty()) {
             val targetIdx = wallets.indexOfFirst { it.name.equals("Dompet Harian", ignoreCase = true) }
                 .takeIf { it >= 0 } ?: 0
             val receiver = wallets[targetIdx]
-            if (unassignedNetBalance > 0L) {
-                wallets[targetIdx] = receiver.copy(balance = receiver.balance + unassignedNetBalance)
-                for (i in transactions.indices) {
-                    if (transactions[i].walletName == "Dompet Harian") {
-                        transactions[i] = transactions[i].copy(walletName = receiver.name)
-                    }
+            wallets[targetIdx] = receiver.copy(balance = receiver.balance + unassignedNetBalance)
+            for (i in transactions.indices) {
+                if (transactions[i].walletName == "Dompet Harian") {
+                    transactions[i] = transactions[i].copy(walletName = receiver.name)
                 }
             }
             unassignedNetBalance = 0L
@@ -224,9 +228,9 @@ fun JejakRpNavHost() {
         val idx = wallets.indexOfFirst { it.name == walletName }
         if (idx >= 0) {
             val w = wallets[idx]
-            wallets[idx] = w.copy(balance = (w.balance + delta).coerceAtLeast(0L))
+            wallets[idx] = w.copy(balance = w.balance + delta)
         } else if (walletName == "Dompet Harian") {
-            unassignedNetBalance = (unassignedNetBalance + delta).coerceAtLeast(0L)
+            unassignedNetBalance += delta
         }
     }
 
@@ -259,7 +263,7 @@ fun JejakRpNavHost() {
                 }
             }
         } else {
-            if (tx.type != TransactionType.INCOME && tx.walletName.isNotBlank()) {
+            if (tx.type == TransactionType.TRANSFER && tx.walletName.isNotBlank()) {
                 val currentBal = walletBalanceForName(tx.walletName)
                 if (currentBal != null && currentBal - tx.amount < 0L) {
                     showMessage("Saldo kantong \"${tx.walletName}\" tidak mencukupi.")
@@ -301,13 +305,6 @@ fun JejakRpNavHost() {
     fun deleteTransaction(txId: String) {
         val tx = transactions.find { it.id == txId }
         if (tx != null) {
-            if (tx.type == TransactionType.INCOME) {
-                val currentBal = walletBalanceForName(tx.walletName)
-                if (currentBal != null && currentBal < tx.amount) {
-                    showMessage("Tidak dapat menghapus pemasukan karena saldo di \"${tx.walletName}\" (${formatRupiah(currentBal)}) sudah terpakai sebagian.")
-                    return
-                }
-            }
             if (tx.type == TransactionType.TRANSFER && !tx.destinationWalletName.isNullOrBlank()) {
                 val destBal = walletBalanceForName(tx.destinationWalletName)
                 if (destBal != null && destBal < tx.amount) {
@@ -334,8 +331,8 @@ fun JejakRpNavHost() {
                                     t.contributions
                                 }
                             )
-                            if (currentUserEmail.isNotBlank()) {
-                                financeRepository.saveTargets(currentUserEmail, targets)
+                            if (currentUsername.isNotBlank()) {
+                                financeRepository.saveTargets(currentUsername, targets)
                             }
                         }
                     } else {
@@ -358,8 +355,8 @@ fun JejakRpNavHost() {
                                         t.contributions
                                     }
                                 )
-                                if (currentUserEmail.isNotBlank()) {
-                                    financeRepository.saveTargets(currentUserEmail, targets)
+                                if (currentUsername.isNotBlank()) {
+                                    financeRepository.saveTargets(currentUsername, targets)
                                 }
                             }
                         }
@@ -400,11 +397,11 @@ fun JejakRpNavHost() {
                         targetRenamed = true
                     }
                 }
-                if (txRenamed && currentUserEmail.isNotBlank()) {
-                    financeRepository.saveTransactions(currentUserEmail, transactions)
+                if (txRenamed && currentUsername.isNotBlank()) {
+                    financeRepository.saveTransactions(currentUsername, transactions)
                 }
-                if (targetRenamed && currentUserEmail.isNotBlank()) {
-                    financeRepository.saveTargets(currentUserEmail, targets)
+                if (targetRenamed && currentUsername.isNotBlank()) {
+                    financeRepository.saveTargets(currentUsername, targets)
                 }
             }
 
@@ -429,8 +426,8 @@ fun JejakRpNavHost() {
                         createdAtMillis = nowMillis
                     )
                 )
-            } else if (currentUserEmail.isNotBlank()) {
-                financeRepository.saveWallets(currentUserEmail, wallets)
+            } else if (currentUsername.isNotBlank()) {
+                financeRepository.saveWallets(currentUsername, wallets)
             }
         } else {
             val isFirstWallet = wallets.isEmpty()
@@ -464,7 +461,7 @@ fun JejakRpNavHost() {
                 )
             } else {
                 wallets.add(wallet.copy(balance = legacyBalanceToMigrate))
-                if (currentUserEmail.isNotBlank()) {
+                if (currentUsername.isNotBlank()) {
                     persistTransactionsAndBalances()
                 }
             }
@@ -516,7 +513,7 @@ fun JejakRpNavHost() {
 
     val lifecycleOwner = LocalLifecycleOwner.current
     var backgroundedAtElapsedMs by remember { mutableStateOf<Long?>(null) }
-    val latestEmail by rememberUpdatedState(currentUserEmail)
+    val latestUsername by rememberUpdatedState(currentUsername)
     val latestHasPin by rememberUpdatedState(hasAppPin)
     val latestDestination by rememberUpdatedState(currentDestination)
 
@@ -530,7 +527,7 @@ fun JejakRpNavHost() {
                     val stoppedAt = backgroundedAtElapsedMs
                     backgroundedAtElapsedMs = null
                     if (stoppedAt != null &&
-                        latestEmail.isNotBlank() &&
+                        latestUsername.isNotBlank() &&
                         latestHasPin &&
                         latestDestination != JejakRpDestination.Login &&
                         latestDestination != JejakRpDestination.Register &&
@@ -561,15 +558,15 @@ fun JejakRpNavHost() {
                 Box(modifier = Modifier.padding(innerPadding)) {
                     LoginScreen(
                         hasRegisteredAccount = authRepository.hasRegisteredAccount(),
-                        onLoginSubmit = { email, password ->
-                            when (val result = authRepository.login(email, password)) {
+                        onLoginSubmit = { username, password ->
+                            when (val result = authRepository.login(username, password)) {
                                 is AuthResult.Success -> {
                                     currentUserName = result.session.name
-                                    currentUserEmail = result.session.email
+                                    currentUsername = result.session.username
                                     currentUserAvatar = result.session.avatarEmoji
-                                    loadUserFinanceState(result.session.email)
-                                    hasAppPin = authRepository.hasAppPin(result.session.email)
-                                    deviceUnlockEnabled = authRepository.isDeviceLockEnabled(result.session.email)
+                                    loadUserFinanceState(result.session.username)
+                                    hasAppPin = authRepository.hasAppPin(result.session.username)
+                                    deviceUnlockEnabled = authRepository.isDeviceLockEnabled(result.session.username)
                                     lastMainTab = MainTab.HOME
                                     currentDestination = if (hasAppPin) {
                                         JejakRpDestination.Main(MainTab.HOME)
@@ -598,15 +595,15 @@ fun JejakRpNavHost() {
                 onBackToLogin = {
                     currentDestination = JejakRpDestination.Login
                 },
-                onRegisterSubmit = { name, email, password, confirmPassword ->
-                    when (val result = authRepository.register(name, email, password, confirmPassword)) {
+                onRegisterSubmit = { username, password, confirmPassword ->
+                    when (val result = authRepository.register(username, password, confirmPassword)) {
                         is AuthResult.Success -> {
                             currentUserName = result.session.name
-                            currentUserEmail = result.session.email
+                            currentUsername = result.session.username
                             currentUserAvatar = result.session.avatarEmoji
-                            loadUserFinanceState(result.session.email)
-                            hasAppPin = authRepository.hasAppPin(result.session.email)
-                            deviceUnlockEnabled = authRepository.isDeviceLockEnabled(result.session.email)
+                            loadUserFinanceState(result.session.username)
+                            hasAppPin = authRepository.hasAppPin(result.session.username)
+                            deviceUnlockEnabled = authRepository.isDeviceLockEnabled(result.session.username)
                             lastMainTab = MainTab.HOME
                             currentDestination = JejakRpDestination.SetupPin(allowSkip = true)
                             showMessage("Akun dibuat! Pasang PIN keamanan atau lewati dulu.")
@@ -622,17 +619,17 @@ fun JejakRpNavHost() {
             BackHandler { currentDestination = JejakRpDestination.Login }
             ForgotPasswordScreen(
                 deviceLockSupported = fingerprintSupported,
-                isEmailRegistered = { email -> authRepository.isEmailRegistered(email) },
-                hasAppPinForEmail = { email -> authRepository.hasAppPin(email) },
-                getPinLockoutRemainingSeconds = { email ->
-                    authRepository.getPinLockoutRemainingSeconds(email)
+                isUsernameRegistered = { username -> authRepository.isUsernameRegistered(username) },
+                hasAppPinForUsername = { username -> authRepository.hasAppPin(username) },
+                getPinLockoutRemainingSeconds = { username ->
+                    authRepository.getPinLockoutRemainingSeconds(username)
                 },
-                onVerifyAppPinForEmail = { email, pin ->
-                    authRepository.recordPinVerificationAttempt(email, pin)
+                onVerifyAppPinForUsername = { username, pin ->
+                    authRepository.recordPinVerificationAttempt(username, pin)
                 },
                 onBackClick = { currentDestination = JejakRpDestination.Login },
-                onResetPasswordSubmit = { email, newPassword, confirmPassword ->
-                    when (val res = authRepository.resetPassword(email, newPassword, confirmPassword)) {
+                onResetPasswordSubmit = { username, newPassword, confirmPassword ->
+                    when (val res = authRepository.resetPassword(username, newPassword, confirmPassword)) {
                         is AuthResult.Success -> null
                         is AuthResult.Error -> res.message
                     }
@@ -644,18 +641,18 @@ fun JejakRpNavHost() {
             PinLockScreen(
                 userName = currentUserName,
                 fingerprintAvailable = fingerprintSupported && deviceUnlockEnabled,
-                initialLockoutSeconds = authRepository.getPinLockoutRemainingSeconds(currentUserEmail),
+                initialLockoutSeconds = authRepository.getPinLockoutRemainingSeconds(currentUsername),
                 onVerifyPin = { inputPin ->
-                    authRepository.recordPinVerificationAttempt(currentUserEmail, inputPin)
+                    authRepository.recordPinVerificationAttempt(currentUsername, inputPin)
                 },
                 onUnlockSuccess = {
-                    authRepository.resetPinFailures(currentUserEmail)
+                    authRepository.resetPinFailures(currentUsername)
                     currentDestination = JejakRpDestination.Main(lastMainTab)
                 },
                 onForgotPinLogout = {
                     clearSessionState()
                     currentDestination = JejakRpDestination.Login
-                    showMessage("Silakan masuk kembali dengan email dan kata sandi.")
+                    showMessage("Silakan masuk kembali dengan nama pengguna dan kata sandi.")
                 }
             )
         }
@@ -674,12 +671,12 @@ fun JejakRpNavHost() {
                 isUpdateMode = hasAppPin,
                 allowSkip = destination.allowSkip,
                 initialLockoutSeconds = if (hasAppPin) {
-                    authRepository.getPinLockoutRemainingSeconds(currentUserEmail)
+                    authRepository.getPinLockoutRemainingSeconds(currentUsername)
                 } else {
                     0L
                 },
                 onVerifyOldPin = { oldPin ->
-                    authRepository.recordPinVerificationAttempt(currentUserEmail, oldPin)
+                    authRepository.recordPinVerificationAttempt(currentUsername, oldPin)
                 },
                 onBackClick = {
                     lastMainTab = MainTab.PROFILE
@@ -691,7 +688,7 @@ fun JejakRpNavHost() {
                 },
                 onSavePin = { newPin ->
                     val keepFingerprint = deviceUnlockEnabled && fingerprintSupported
-                    authRepository.saveAppPin(currentUserEmail, newPin, keepFingerprint)
+                    authRepository.saveAppPin(currentUsername, newPin, keepFingerprint)
                     hasAppPin = true
                     deviceUnlockEnabled = keepFingerprint
                     if (destination.allowSkip) {
@@ -716,12 +713,12 @@ fun JejakRpNavHost() {
                 onTransferBetweenWallets = ::transferBetweenWallets,
                 onDeleteWallet = { id ->
                     val targetWallet = wallets.find { it.id == id }
-                    if (targetWallet != null && targetWallet.balance > 0L) {
-                        showMessage("Kantong \"${targetWallet.name}\" masih memiliki saldo ${formatRupiah(targetWallet.balance)}. Kosongkan saldo terlebih dahulu sebelum menghapus.")
+                    if (targetWallet != null && targetWallet.balance != 0L) {
+                        showMessage("Kantong \"${targetWallet.name}\" memiliki saldo ${formatRupiah(targetWallet.balance)}. Jadikan saldo Rp 0 terlebih dahulu sebelum menghapus.")
                     } else {
                         wallets.removeAll { it.id == id }
-                        if (currentUserEmail.isNotBlank()) {
-                            financeRepository.saveWallets(currentUserEmail, wallets)
+                        if (currentUsername.isNotBlank()) {
+                            financeRepository.saveWallets(currentUsername, wallets)
                         }
                     }
                 },
@@ -772,8 +769,8 @@ fun JejakRpNavHost() {
                                 )
                             )
                         }
-                        if (currentUserEmail.isNotBlank()) {
-                            financeRepository.saveTargets(currentUserEmail, targets)
+                        if (currentUsername.isNotBlank()) {
+                            financeRepository.saveTargets(currentUsername, targets)
                         }
                         if (!wasComplete && updated.currentAmount >= updated.targetAmount) {
                             addNotification(
@@ -786,16 +783,16 @@ fun JejakRpNavHost() {
                 },
                 onCreateTarget = { newTarget ->
                     targets.add(0, newTarget)
-                    if (currentUserEmail.isNotBlank()) {
-                        financeRepository.saveTargets(currentUserEmail, targets)
+                    if (currentUsername.isNotBlank()) {
+                        financeRepository.saveTargets(currentUsername, targets)
                     }
                 },
                 onEditTarget = { updatedTarget ->
                     val idx = targets.indexOfFirst { it.id == updatedTarget.id }
                     if (idx >= 0) {
                         targets[idx] = updatedTarget
-                        if (currentUserEmail.isNotBlank()) {
-                            financeRepository.saveTargets(currentUserEmail, targets)
+                        if (currentUsername.isNotBlank()) {
+                            financeRepository.saveTargets(currentUsername, targets)
                         }
                     }
                 },
@@ -843,8 +840,8 @@ fun JejakRpNavHost() {
                                     )
                                 )
                             }
-                            if (currentUserEmail.isNotBlank()) {
-                                financeRepository.saveTargets(currentUserEmail, targets)
+                            if (currentUsername.isNotBlank()) {
+                                financeRepository.saveTargets(currentUsername, targets)
                             }
                         }
                     }
@@ -864,8 +861,8 @@ fun JejakRpNavHost() {
                         transactions.removeAll { it.targetId == id }
                     }
                     targets.removeAll { it.id == id }
-                    if (currentUserEmail.isNotBlank()) {
-                        financeRepository.saveTargets(currentUserEmail, targets)
+                    if (currentUsername.isNotBlank()) {
+                        financeRepository.saveTargets(currentUsername, targets)
                         persistTransactionsAndBalances()
                     }
                     showMessage(
@@ -889,8 +886,8 @@ fun JejakRpNavHost() {
                     for (i in notifications.indices) {
                         notifications[i] = notifications[i].copy(isRead = true)
                     }
-                    if (currentUserEmail.isNotBlank()) {
-                        financeRepository.saveNotifications(currentUserEmail, notifications)
+                    if (currentUsername.isNotBlank()) {
+                        financeRepository.saveNotifications(currentUsername, notifications)
                     }
                     showMessage("Semua notifikasi ditandai sudah dibaca.")
                 },
@@ -898,8 +895,8 @@ fun JejakRpNavHost() {
                     val idx = notifications.indexOfFirst { it.id == id }
                     if (idx >= 0 && !notifications[idx].isRead) {
                         notifications[idx] = notifications[idx].copy(isRead = true)
-                        if (currentUserEmail.isNotBlank()) {
-                            financeRepository.saveNotifications(currentUserEmail, notifications)
+                        if (currentUsername.isNotBlank()) {
+                            financeRepository.saveNotifications(currentUsername, notifications)
                         }
                     }
                 }
@@ -907,9 +904,6 @@ fun JejakRpNavHost() {
         }
 
         is JejakRpDestination.AddTransaction -> {
-            BackHandler {
-                currentDestination = JejakRpDestination.Main(lastMainTab)
-            }
             val editingTx = destination.editingTransactionId?.let { id ->
                 transactions.find { it.id == id }
             }
@@ -923,17 +917,31 @@ fun JejakRpNavHost() {
                 },
                 onAddCustomCategory = { newCategory ->
                     customCategories.add(newCategory)
-                    if (currentUserEmail.isNotBlank()) {
-                        financeRepository.saveCustomCategories(currentUserEmail, customCategories)
+                    if (currentUsername.isNotBlank()) {
+                        financeRepository.saveCustomCategories(currentUsername, customCategories)
                     }
                 },
                 onCreateWallet = ::saveWallet,
-                onSaveTransaction = { tx, _, navigateBack ->
-                    val saved = saveOrUpdateTransaction(tx)
-                    if (saved && navigateBack) {
+                onSaveTransactionsBatch = { batch ->
+                    val orderedBatch = batch.filter { it.type == TransactionType.INCOME } +
+                        batch.filter { it.type != TransactionType.INCOME }
+                    var savedCount = 0
+                    for (tx in orderedBatch) {
+                        if (!saveOrUpdateTransaction(tx)) {
+                            return@AddTransactionScreen
+                        }
+                        savedCount++
+                    }
+                    if (savedCount > 0) {
                         lastMainTab = MainTab.TRANSACTIONS
                         currentDestination = JejakRpDestination.Main(MainTab.TRANSACTIONS)
-                        showMessage(if (editingTx != null) "Transaksi diperbarui." else "Transaksi berhasil disimpan.")
+                        showMessage(
+                            when {
+                                editingTx != null -> "Transaksi diperbarui."
+                                savedCount > 1 -> "$savedCount transaksi berhasil disimpan."
+                                else -> "Transaksi berhasil disimpan."
+                            }
+                        )
                     }
                 },
                 onShowMessage = ::showMessage
@@ -952,16 +960,27 @@ fun JejakRpNavHost() {
                 containerColor = SurfaceCream,
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                 topBar = {
-                    Box(modifier = Modifier.statusBarsPadding()) {
-                        JejakRpTopBar(
-                            title = destination.tab.title,
-                            hasUnreadNotifications = notifications.any { !it.isRead },
-                            onNotificationsClick = if (destination.tab == MainTab.HOME) {
-                                { currentDestination = JejakRpDestination.Notifications }
-                            } else {
-                                null
+                    when (destination.tab) {
+                        MainTab.HOME -> {
+                            Box(modifier = Modifier.statusBarsPadding()) {
+                                JejakRpTopBar(
+                                    title = "JejakRp",
+                                    hasUnreadNotifications = notifications.any { !it.isRead },
+                                    onNotificationsClick = { currentDestination = JejakRpDestination.Notifications }
+                                )
                             }
-                        )
+                        }
+                        MainTab.PROFILE -> {
+                            Box(modifier = Modifier.statusBarsPadding()) {
+                                JejakRpTopBar(
+                                    title = currentUserName.ifBlank { destination.tab.title },
+                                    avatarEmoji = currentUserAvatar
+                                )
+                            }
+                        }
+                        MainTab.TRANSACTIONS, MainTab.REPORT -> {
+                            Box(modifier = Modifier.statusBarsPadding())
+                        }
                     }
                 },
                 bottomBar = {
@@ -981,10 +1000,12 @@ fun JejakRpNavHost() {
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding)
+                        .imePadding()
                 ) {
                     when (destination.tab) {
                         MainTab.HOME -> HomeScreen(
-                            totalBalance = (wallets.sumOf { it.balance } + unassignedNetBalance).coerceAtLeast(0L),
+                            totalBalance = wallets.sumOf { it.balance } + unassignedNetBalance,
                             dailyBudgetLimit = dailyBudgetLimit,
                             wallets = wallets.toList(),
                             transactions = transactions.toList(),
@@ -1005,9 +1026,9 @@ fun JejakRpNavHost() {
                             onShowMessage = ::showMessage,
                             onUpdateDailyBudget = { newLimit ->
                                 dailyBudgetLimit = newLimit
-                                if (currentUserEmail.isNotBlank()) {
+                                if (currentUsername.isNotBlank()) {
                                     financeRepository.saveBalancesAndBudget(
-                                        currentUserEmail,
+                                        currentUsername,
                                         dailyBudgetLimit,
                                         unassignedNetBalance
                                     )
@@ -1016,10 +1037,6 @@ fun JejakRpNavHost() {
                                     if (newLimit > 0L) "Batas pengeluaran harian diperbarui."
                                     else "Batas pengeluaran harian dinonaktifkan."
                                 )
-                            },
-                            onViewAllTransactions = {
-                                lastMainTab = MainTab.TRANSACTIONS
-                                currentDestination = JejakRpDestination.Main(MainTab.TRANSACTIONS)
                             }
                         )
 
@@ -1043,15 +1060,26 @@ fun JejakRpNavHost() {
 
                         MainTab.PROFILE -> ProfileScreen(
                             userName = currentUserName,
-                            userEmail = currentUserEmail,
+                            username = currentUsername,
                             userAvatar = currentUserAvatar,
                             transactionCount = transactions.size,
                             hasAppPin = hasAppPin,
                             deviceLockSupported = fingerprintSupported,
                             deviceUnlockEnabled = deviceUnlockEnabled,
                             reminderEnabled = reminderEnabled,
+                            currentUiStyle = currentUiStyle,
+                            onChangeUiStyle = { nextStyle ->
+                                onChangeUiStyle(nextStyle)
+                                showMessage(
+                                    if (nextStyle == JejakRpUiStyle.BOLD) {
+                                        "Tema Bold (Garis Tepi) diaktifkan."
+                                    } else {
+                                        "Tema Lembut diaktifkan."
+                                    }
+                                )
+                            },
                             onUpdateProfile = { newName, newAvatar ->
-                                val updated = authRepository.updateProfile(currentUserEmail, newName, newAvatar)
+                                val updated = authRepository.updateProfile(currentUsername, newName, newAvatar)
                                 if (updated != null) {
                                     currentUserName = updated.name
                                     currentUserAvatar = updated.avatarEmoji
@@ -1063,14 +1091,14 @@ fun JejakRpNavHost() {
                             },
                             onToggleDeviceUnlock = { enabled ->
                                 deviceUnlockEnabled = enabled
-                                authRepository.setDeviceLockEnabled(currentUserEmail, enabled)
+                                authRepository.setDeviceLockEnabled(currentUsername, enabled)
                                 showMessage(
                                     if (enabled) "Buka cepat pakai Sidik Jari diaktifkan."
                                     else "Sidik jari dinonaktifkan. Hanya PIN aplikasi yang aktif."
                                 )
                             },
                             onDisablePin = {
-                                authRepository.clearAppPin(currentUserEmail)
+                                authRepository.clearAppPin(currentUsername)
                                 hasAppPin = false
                                 deviceUnlockEnabled = false
                                 showMessage("Kunci PIN aplikasi dimatikan.")
@@ -1080,8 +1108,8 @@ fun JejakRpNavHost() {
                             },
                             onToggleReminder = { enabled ->
                                 reminderEnabled = enabled
-                                if (currentUserEmail.isNotBlank()) {
-                                    financeRepository.saveReminderEnabled(currentUserEmail, enabled)
+                                if (currentUsername.isNotBlank()) {
+                                    financeRepository.saveReminderEnabled(currentUsername, enabled)
                                 }
                                 if (enabled) {
                                     DailyReminderScheduler.scheduleDailyAt20(context)
@@ -1093,7 +1121,7 @@ fun JejakRpNavHost() {
                             },
                             onChangePassword = { oldPassword, newPassword, confirmPassword ->
                                 when (val res = authRepository.changePassword(
-                                    email = currentUserEmail,
+                                    username = currentUsername,
                                     oldPassword = oldPassword,
                                     newPassword = newPassword,
                                     confirmPassword = confirmPassword
@@ -1103,10 +1131,10 @@ fun JejakRpNavHost() {
                                 }
                             },
                             onDeleteAccount = { password ->
-                                val emailToDelete = currentUserEmail
-                                when (val res = authRepository.deleteAccount(emailToDelete, password)) {
+                                val usernameToDelete = currentUsername
+                                when (val res = authRepository.deleteAccount(usernameToDelete, password)) {
                                     is AuthResult.Success -> {
-                                        financeRepository.deleteUserData(emailToDelete)
+                                        financeRepository.deleteUserData(usernameToDelete)
                                         clearSessionState()
                                         currentDestination = JejakRpDestination.Login
                                         showMessage("Akun dan seluruh data Anda telah dihapus permanen.")
